@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ldraw-viewer example</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="main.js"></script>
+</head>
+<body>
+
+<!-- This is all it takes to show a model. main.js adds the rest of this page. -->
+<ldraw-viewer id="viewer" src="house.json">This browser cannot show 3D models.</ldraw-viewer>
+<div id="label" hidden></div>
+
+<aside>
+  <h1>Small house</h1>
+  <p id="status" role="status">Loading…</p>
+
+  <fieldset id="selection" disabled>
+    <legend id="selected">Click a part</legend>
+    <label>Colour
+      <select id="color">
+        <option value="">Its own</option>
+        <option value="4">Red</option>
+        <option value="14">Yellow</option>
+        <option value="1">Blue</option>
+        <option value="0">Black</option>
+        <option value="43">Clear light blue</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="box"> Box around it</label>
+    <button id="hide">Hide</button>
+  </fieldset>
+  <button id="show" disabled>Show all parts</button>
+
+  <fieldset>
+    <legend>View</legend>
+    <label>Mode
+      <select id="mode">
+        <option value="default">Normal</option>
+        <option value="harlequin">Harlequin</option>
+        <option value="bfc">BFC</option>
+      </select>
+    </label>
+    <label><input type="checkbox" data-view="photo"> Photo</label>
+    <label><input type="checkbox" data-view="studLogos"> Stud logos</label>
+    <label><input type="checkbox" data-view="origin"> Origin</label>
+  </fieldset>
+
+  <h2>Parts</h2>
+  <ol id="parts"></ol>
+  <h2>Events</h2>
+  <ul id="log"></ul>
+  <small>Parts: LDraw.org Parts Library, by its authors, CC BY 4.0.</small>
+</aside>
+</body>
+</html>

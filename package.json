@@ -1,0 +1,35 @@
+{
+  "name": "ldraw-viewer",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Shows LDraw parts and models on a web page",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/ldraw-org/ldraw-webgl-viewer.git" },
+  "homepage": "https://github.com/ldraw-org/ldraw-webgl-viewer#readme",
+  "bugs": "https://github.com/ldraw-org/ldraw-webgl-viewer/issues",
+  "keywords": ["ldraw", "lego", "3d", "viewer", "webgl", "three", "web-component"],
+  "type": "module",
+  "files": ["dist/package"],
+  "sideEffects": ["./dist/package/element.js", "./dist/package/standalone.js", "./dist/package/ldraw-viewer.compat.js"],
+  "exports": {
+    ".": { "types": "./dist/package/index.d.ts", "import": "./dist/package/index.js" },
+    "./element": { "types": "./dist/package/element.d.ts", "import": "./dist/package/element.js" },
+    "./standalone": { "types": "./dist/package/standalone.d.ts", "import": "./dist/package/standalone.js" },
+    "./compat": "./dist/package/ldraw-viewer.compat.js"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "dev": "vite",
+    "example": "vite example",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "vite build && vite build --mode standalone && vite build --mode compat && tsc -p tsconfig.build.json && node scripts/types.mjs"
+  },
+  "dependencies": { "@types/three": "^0.188.0", "three": "^0.188.0" },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

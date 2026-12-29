@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LDraw viewer benchmark</title>
+<style>
+    body { margin: 0; padding: 12px; font: 14px/1.4 system-ui, sans-serif; color: #1f2937; background: #fff; }
+    /* Always in view: browsers pause drawing in a frame that is scrolled away */
+    #stage { position: sticky; top: 0; height: 602px; background: #fff; }
+    iframe { width: 800px; height: 600px; border: 1px solid #d1d5db; }
+    table { border-collapse: collapse; margin: 12px 0; }
+    th, td { border: 1px solid #d1d5db; padding: 3px 10px; text-align: right; }
+    th:first-child, td:first-child { text-align: left; }
+</style>
+</head>
+<body>
+<p>
+    <button id="start">Run test models</button>
+    <label>or a file: <input id="file" type="file" accept=".ldr,.dat,.mpd"></label>
+    <span id="status">Keep this tab visible while it runs.</span>
+</p>
+<div id="stage"></div>
+<div id="results"></div>
+<script type="module">
+    // Runs both viewers through the library's page script, one at a time, each in a fresh frame.
+    // Files come from the dev server's cache; the first round only fills it and is not counted.
+    const ROUNDS = Number(new URLSearchParams(location.search).get('rounds') ?? 3), FRAMES = 60;
+    const status = document.querySelector('#status');
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const median = (list) => list.toSorted((a, b) => a - b)[Math.floor(list.length / 2)];
+
+    /** Counts what goes to the GPU. */
+    function hook(win) {
+        const stats = { calls: 0, triangles: 0, bytes: 0, onDraw: null };
+        for (const { prototype } of [win.WebGLRenderingContext, win.WebGL2RenderingContext]) {
+            const wrap = (name, before) => {
+                const original = prototype[name];
+                if (original) {
+                    prototype[name] = function (...args) {
+                        before.call(this, ...args);
+                        return original.apply(this, args);
+                    };
+                }
+            };
+            let offscreen = false; // Shadows, reflections and passes before the last
+            wrap('bindFramebuffer', (target, buffer) => { offscreen = buffer !== null; });
+            const draw = (mode, count, instances = 1) => {
+                stats.calls++;
+                if (!offscreen) {
+                    stats.onDraw?.();
+                }
+                stats.triangles += mode === 4 ? count / 3 * instances : 0;
+            };
+            wrap('drawArrays', (mode, first, count) => draw(mode, count));
+            wrap('drawElements', (mode, count) => draw(mode, count));
+            wrap('drawArraysInstanced', (mode, first, count, instances) => draw(mode, count, instances));
+            wrap('drawElementsInstanced', (mode, count, type, offset, instances) => draw(mode, count, instances));
+            const sizes = new Map(), bound = new Map();
+            wrap('bindBuffer', (target, buffer) => bound.set(target, buffer));
+            wrap('bufferData', (target, data) => {
+                const buffer = bound.get(target), size = data?.byteLength ?? data ?? 0;
+                stats.bytes += size - (sizes.get(buffer) ?? 0);
+                sizes.set(buffer, size);
+            });
+            wrap('deleteBuffer', (buffer) => {
+                stats.bytes -= sizes.get(buffer) ?? 0;
+                sizes.delete(buffer);
+            });
+        }
+        return stats;
+    }
+
+    async function run(engine, payload) {
+        if (document.hidden) {
+            throw new Error('The tab is hidden: browsers pause drawing there, so times would be wrong');
+        }
+        const frame = document.createElement('iframe');
+        const ready = new Promise((resolve) => addEventListener('message', function listen({ data, source }) {
+            if (source === frame.contentWindow && data.ready) {
+                removeEventListener('message', listen);
+                resolve();
+            }
+        }));
+        frame.src = '/engine.html?engine=' + engine;
+        document.querySelector('#stage').replaceChildren(frame);
+        await ready;
+
+        const win = frame.contentWindow, stats = hook(win), Original = win.LDrawOrg.Model;
+        let model = null;
+        win.LDrawOrg.Model = function (...args) {
+            return model = new Original(...args);
+        };
+        const send = (event, data) => win.postMessage({ event, payload: data }, location.origin);
+        const view = () => {
+            const { renderer, scene, camera } = model.viewer ?? model;
+            const gl = renderer.getContext();
+            return {
+                gl, camera,
+                draw: () => (model.viewer ? model.viewer.draw() : model.composer ? model.composer.render() : renderer.render(scene, camera)),
+                // Reading a pixel back waits until the GPU is done
+                finish: () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)),
+            };
+        };
+        /**
+         * Times from an event until the first and the last picture it leads to are finished.
+         * The last is when nothing more was drawn for a while: a stray redraw may come first.
+         */
+        const until = async (event, data) => {
+            const start = win.performance.now(), done = [];
+            let failure = null, waiting = false;
+            win.onerror = (message) => { failure = new Error(`${engine}: ${message}`); };
+            stats.onDraw = () => {
+                if (!waiting) {
+                    waiting = true;
+                    win.queueMicrotask(() => { // Runs when the script that draws is done
+                        waiting = false;
+                        view().finish();
+                        done.push(win.performance.now() - start);
+                    });
+                }
+            };
+            send(event, data);
+            while (!failure && (done.length === 0 || win.performance.now() - start - done.at(-1) < 500)) {
+                if (win.performance.now() - start > 120000) {
+                    failure = new Error(`${engine}: nothing drawn`);
+                }
+                await wait(50);
+            }
+            stats.onDraw = null;
+            if (failure) {
+                throw failure;
+            }
+            return { first: done[0], last: done.at(-1) };
+        };
+        const rotate = async () => {
+            await wait(300); // Late textures and resizes
+            const { camera, draw, finish } = view();
+            const { x, y, z } = camera.position, radius = Math.hypot(x, z), start = Math.atan2(z, x);
+            const all = [], cpu = [];
+            for (let i = 0; i < FRAMES; i++) {
+                const angle = start + (i + 1) / FRAMES * 2 * Math.PI;
+                camera.position.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+                camera.lookAt(0, 0, 0);
+                const before = performance.now();
+                draw();
+                cpu.push(performance.now() - before);
+                finish();
+                all.push(performance.now() - before);
+            }
+            Object.assign(stats, { calls: 0, triangles: 0 });
+            draw();
+            finish();
+            return { frame: median(all), cpu: median(cpu), calls: stats.calls, triangles: stats.triangles };
+        };
+
+        const load = await until('ldbi-render-model', payload);
+        const normal = await rotate();
+        window.benchHook?.(engine, 'normal', view, model);
+        const megabytes = stats.bytes / 1e6;
+        const toPhoto = await until('ldbi-physical-mode');
+        const photo = await rotate();
+        window.benchHook?.(engine, 'photo');
+        const toHarlequin = await until('ldbi-harlequin-mode').catch(() => ({ last: NaN })); // The current viewer can crash here
+        view().gl.getExtension('WEBGL_lose_context')?.loseContext();
+        frame.remove();
+        return {
+            'First picture (ms)': load.first, 'Finished picture (ms)': load.last,
+            'Switch to photo (ms)': toPhoto.last, 'Switch to harlequin (ms)': toHarlequin.last,
+            'Frame (ms)': normal.frame, 'Frame, CPU part (ms)': normal.cpu, 'Photo frame (ms)': photo.frame,
+            'Draw calls': normal.calls, 'Photo draw calls': photo.calls,
+            'Triangles': normal.triangles, 'Geometry on GPU (MB)': megabytes,
+        };
+    }
+
+    // One at a time: runs that overlap would slow each other down
+    let queue = Promise.resolve();
+    const compare = (name, payload) => queue = queue.catch(() => {}).then(() => compareNow(name, payload));
+
+    async function compareNow(name, payload) {
+        const runs = { legacy: [], new: [] };
+        for (let round = 0; round <= ROUNDS; round++) {
+            for (const engine of round % 2 ? ['legacy', 'new'] : ['new', 'legacy']) {
+                status.textContent = `${name}: ${engine}, round ${round} of ${ROUNDS}`;
+                const result = await run(engine, payload);
+                if (round > 0) {
+                    runs[engine].push(result);
+                }
+            }
+        }
+        const table = document.createElement('table');
+        const row = (cells, tag = 'td') => {
+            const tr = table.insertRow();
+            cells.forEach((cell) => tr.append(Object.assign(document.createElement(tag), { textContent: cell })));
+        };
+        row([name, 'Current', 'New', 'New / current'], 'th');
+        const summary = {};
+        for (const key of Object.keys(runs.new[0])) {
+            const [before, after] = [runs.legacy, runs.new].map((list) => median(list.map((result) => result[key])));
+            const digits = Math.min(before, after) < 10 ? 2 : 0;
+            const show = (value) => (Number.isNaN(value) ? 'failed' : value.toFixed(digits));
+            row([key, show(before), show(after), before > 0 ? (after / before).toFixed(2) : '']);
+            summary[key] = [Number(before.toFixed(2)), Number(after.toFixed(2))];
+        }
+        document.querySelector('#results').append(table);
+        status.textContent = 'Done.';
+        return summary;
+    }
+
+    const fixtures = await (await fetch('/fixtures.json')).json();
+    const webgl = async ({ type, id }) => (await fetch(`/webgl/${type}/${id}`)).json();
+    // Also callable from the console
+    window.benchFixture = async (main) => {
+        const fixture = fixtures.find((entry) => entry.main === main);
+        return compare(main, {
+            modelType: 'user', mainModelName: main, force: true, parts: await webgl(fixture),
+        });
+    };
+    window.benchFile = async (name, blob) => {
+        const url = await new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.readAsDataURL(blob);
+        });
+        const { 'ldconfig.ldr': ldconfig } = await webgl(fixtures[0]);
+        return compare(name, {
+            modelType: 'user', mainModelName: 'model.ldr', force: true, parts: { 'model.ldr': url, 'ldconfig.ldr': ldconfig },
+        });
+    };
+    document.querySelector('#start').onclick = async ({ target }) => {
+        target.disabled = true;
+        for (const { main } of fixtures) {
+            await window.benchFixture(main);
+        }
+        target.disabled = false;
+    };
+    document.querySelector('#file').onchange = ({ target }) => target.files[0] && window.benchFile(target.files[0].name, target.files[0]);
+</script>
+</body>
+</html>

@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LDraw viewer playground</title>
+<style>
+    * { box-sizing: border-box; }
+    body { margin: 0; height: 100dvh; display: flex; flex-direction: column; font: 14px/1.4 system-ui, sans-serif; color: #1f2937; }
+    header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; background: #e5e7eb; }
+    select, button, .file { font: inherit; padding: 4px 10px; border: 1px solid #9ca3af; border-radius: 6px; background: #fff; cursor: pointer; }
+    .file input { display: none; }
+    main { flex: 1; display: grid; grid-template-columns: 1fr 1fr; min-height: 0; }
+    section { display: flex; flex-direction: column; min-width: 0; border-right: 1px solid #d1d5db; }
+    h2 { margin: 0; padding: 6px 12px; font-size: 14px; border-bottom: 1px solid #d1d5db; }
+    iframe { flex: 1; border: 0; width: 100%; }
+    @media (max-width: 700px) { main { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<header>
+    <select id="model" aria-label="Model"></select>
+    <label class="file">Open file<input id="file" type="file" accept=".ldr,.dat,.mpd"></label>
+    <span id="buttons"></span>
+</header>
+<main>
+    <section><h2>Current (buildinginstructions.js)</h2><iframe title="Current viewer" src="/engine.html?engine=legacy"></iframe></section>
+    <section><h2>New (ldraw-viewer)</h2><iframe title="New viewer" src="/engine.html?engine=new"></iframe></section>
+</main>
+<script type="module">
+    // Labels and events are those of the library's button bar
+    const BUTTONS = {
+        'ldbi-default-mode': 'Reset view',
+        'ldbi-harlequin-mode': 'Harlequin',
+        'ldbi-bfc-mode': 'BFC',
+        'ldbi-stud-logos': 'Stud logos',
+        'ldbi-show-origin': 'Origin',
+        'ldbi-texmap-fallback': 'Texture fallback',
+        'ldbi-physical-mode': 'Photo',
+    };
+    const frames = [...document.querySelectorAll('iframe')];
+    const send = (event, payload) => frames.forEach((frame) => frame.contentWindow.postMessage({ event, payload }, location.origin));
+
+    for (const [event, label] of Object.entries(BUTTONS)) {
+        const button = document.createElement('button');
+        button.textContent = label;
+        button.onclick = () => send(event);
+        document.querySelector('#buttons').append(button, ' ');
+    }
+
+    const response = await fetch('/fixtures.json');
+    if (!response.ok) {
+        document.querySelector('main').textContent = 'Run "npm run setup" first, then reload.';
+        throw new Error('No fixtures');
+    }
+    const fixtures = await response.json();
+    const select = document.querySelector('#model');
+    fixtures.forEach(({ label, main }, i) => select.add(new Option(`${label} (${main})`, i)));
+
+    let current = null;
+    const show = (payload) => {
+        current = payload;
+        send('ldbi-render-model', payload);
+    };
+    const showFixture = () => {
+        const { type, id, main } = fixtures[select.value];
+        show({ modelType: type, modelId: id, mainModelName: main });
+    };
+    select.onchange = showFixture;
+
+    document.querySelector('#file').onchange = async ({ target }) => {
+        const [file] = target.files;
+        if (!file) {
+            return;
+        }
+        const colors = await (await fetch(`/webgl/${fixtures[0].type}/${fixtures[0].id}`)).json();
+        const reader = new FileReader();
+        reader.onload = () => show({
+            modelType: 'user', mainModelName: 'model.ldr', force: true,
+            parts: { 'model.ldr': reader.result, 'ldconfig.ldr': colors['ldconfig.ldr'] },
+        });
+        reader.readAsDataURL(file);
+        target.value = '';
+    };
+
+    // Each engine gets the current model as soon as it is ready
+    addEventListener('message', ({ data, origin, source }) => {
+        if (origin === location.origin && data.ready && current) {
+            source.postMessage({ event: 'ldbi-render-model', payload: current }, location.origin);
+        }
+    });
+    select.value = 0;
+    showFixture();
+</script>
+</body>
+</html>
