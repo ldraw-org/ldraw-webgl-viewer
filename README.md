@@ -153,6 +153,7 @@ get thicker when zooming in, from 1.5 to 6 pixels; `update({ originWidth: 3 })` 
 
 ## Licence
 
-[MIT](LICENSE). The model in `example/public/house.json` contains parts from the LDraw.org Parts Library, by the authors named in
-them, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+[MIT](LICENSE). Not so the model of the example page, `example/public/flower-shop.mpd`: set 42693 by Philippe Hurbain, with
+parts from the LDraw.org Parts Library by the authors named in them, all under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Comments and history were taken out of the parts.
 LEGO is a trademark of the LEGO Group, which does not sponsor or endorse this project.
