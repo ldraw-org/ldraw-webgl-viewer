@@ -564,7 +564,7 @@ export class LDrawViewer extends EventTarget {
         }
         const current = ++this.builds;
         const { mode, photo, shuffle, studLogos, texmapFallback, origin } = this.view;
-        const roundStuds = studLogos && photo;
+        const raisedLogos = studLogos && photo;
         const color = this.mainColor;
         if (studLogos) {
             await Promise.all(studLogoFiles(library, photo).map((name) => library.load(name)));
@@ -574,10 +574,10 @@ export class LDrawViewer extends EventTarget {
         }
 
         const harlequin = mode === 'harlequin' ? shuffle : undefined;
-        const key = `${harlequin}|${texmapFallback}|${studLogos}|${roundStuds}|${color}`;
+        const key = `${harlequin}|${texmapFallback}|${studLogos}|${raisedLogos}|${color}`;
         if (key !== this.batchKey) {
             this.batches = buildModel(library, this.main, {
-                color, harlequin, texmapFallback, studLogos, roundStuds, parts: this.flattened,
+                color, harlequin, texmapFallback, studLogos, raisedLogos, parts: this.flattened,
                 isTransparent: (code) => lookupColor(this.colors, code).alpha < 255,
             });
             this.batchKey = key;

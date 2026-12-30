@@ -53007,3 +53007,87 @@
 4 16 2.2962 0 -5.5434 4.2426 0 -4.2426 3.5355 0 -3.5355 1.9135 0 -4.6195
 4 16 4.2426 0 -4.2426 5.5434 0 -2.2962 4.6195 0 -1.9135 3.5355 0 -3.5355
 4 16 5.5434 0 -2.2962 6 0 0 5 0 0 4.6195 0 -1.9135
+
+0 FILE stud-logo.dat
+0 Stud with LEGO Logo - Non-3D Thin Lines
+0 Name: stud-logo.dat
+0 Author: Paul Easter [pneaster]
+0 !LDRAW_ORG Primitive UPDATE 2020-03
+0 !LICENSE Licensed under CC BY 4.0 : see CAreadme.txt
+
+0 BFC CERTIFY CCW
+
+0 !HISTORY 2020-12-29 [PTadmin] Official Update 2020-03
+
+
+1 16 0 -4 0 6 0 0 0 4 0 0 0 6 4-4cylc.dat
+
+1 16 0 -4 0 1 0 0 0 1 0 0 0 1 logo.dat
+
+0 FILE logo.dat
+0 LEGO Logo for Studs - Non-3D Thin Lines
+0 Name: logo.dat
+0 Author: Paul Easter [pneaster]
+0 !LDRAW_ORG Primitive UPDATE 2020-03
+0 !LICENSE Licensed under CC BY 4.0 : see CAreadme.txt
+
+0 BFC CERTIFY CCW
+
+0 !HISTORY 2000-11-05 [pneaster] corrected "E"
+0 !HISTORY 2012-02-04 [Steffen] rotated 90 degrees to match stud logo orientation, uploaded to PT
+0 !HISTORY 2020-12-29 [PTadmin] Official Update 2020-03
+
+
+0 // L
+2 24 -2 0 -4 2 0 -5
+2 24 2 0 -5 2 0 -3.5
+
+0 // E
+2 24 -2 0 0 -2 0 -2
+2 24 -2 0 -2 2 0 -3
+2 24 2 0 -3 2 0 -1
+2 24 0 0 -1 0 0 -2.5
+
+0 // G
+2 24 -1.5 0 2.25 -2 0 2
+2 24 -2 0 2 -2 0 1
+2 24 -2 0 1 -1.5 0 0.5
+2 24 -1.5 0 0.5 1.5 0 -0.25
+2 24 1.5 0 -0.25 2 0 0
+2 24 2 0 0 2 0 1
+2 24 2 0 1 1.5 0 1.5
+2 24 1.5 0 1.5 0 0 2
+2 24 0 0 2 0 0 1
+
+0 // O
+2 24 -1.5 0 4.75 -2 0 4.5
+2 24 -2 0 4.5 -2 0 3.5
+2 24 -2 0 3.5 -1.5 0 3
+2 24 -1.5 0 3 1.5 0 2.25
+2 24 1.5 0 2.25 2 0 2.5
+2 24 2 0 2.5 2 0 3.5
+2 24 2 0 3.5 1.5 0 4
+2 24 1.5 0 4 -1.5 0 4.75
+
+0 FILE stud2-logo.dat
+0 Stud Open with LEGO Logo - Non-3D Thin Lines
+0 Name: stud2-logo.dat
+0 Author: Paul Easter [pneaster]
+0 !LDRAW_ORG Primitive UPDATE 2020-03
+0 !LICENSE Licensed under CC BY 4.0 : see CAreadme.txt
+
+0 BFC CERTIFY CCW
+
+0 !HISTORY 2020-12-29 [PTadmin] Official Update 2020-03
+
+
+1 16 0 0 0 4 0 0 0 1 0 0 0 4 4-4edge.dat
+1 16 0 0 0 6 0 0 0 1 0 0 0 6 4-4edge.dat
+1 16 0 -4 0 4 0 0 0 1 0 0 0 4 4-4edge.dat
+1 16 0 -4 0 6 0 0 0 1 0 0 0 6 4-4edge.dat
+0 BFC INVERTNEXT
+1 16 0 -4 0 4 0 0 0 4 0 0 0 4 4-4cyli.dat
+1 16 0 -4 0 6 0 0 0 4 0 0 0 6 4-4cyli.dat
+1 16 0 -4 0 2 0 0 0 1 0 0 0 2 4-4ring2.dat
+
+1 16 0 0 0 0.6 0 0 0 1 0 0 0 0.6 logo.dat

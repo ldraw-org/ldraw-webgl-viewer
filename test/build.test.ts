@@ -120,23 +120,24 @@ describe('buildModel', () => {
         expect(geometry.faces.map(({ fine, positions }) => [fine, positions.length / 9])).toEqual([[false, 1], [true, 2]]);
     });
 
-    it('puts a logo on the studs, and rounds them only when asked', async () => {
-        const at = '0 0 0 1 0 0 0 1 0 0 0 1';
-        const files = {
-            'a.dat': `1 16 ${at} stud.dat`,
+    it('draws stud logos as lines, or raised when asked', async () => {
+        const library = await load('a.dat', {
+            'a.dat': '1 16 0 0 0 1 0 0 0 1 0 0 0 1 stud.dat',
             'stud.dat': TRIANGLE,
-            'logo4.dat': '3 16 0 0 0 0 0 2 2 0 0',
-            'stud-logo4.dat': `4 16 0 0 0 1 0 0 1 0 1 0 0 1\n1 16 0 -3.8 0 1 0 0 0 1 0 0 0 1 logo4.dat`,
-        };
-        const library = await load('a.dat', files);
-        expect(studLogoFiles(library, false)).toEqual(['logo4.dat']);
+            'stud-logo.dat': `${TRIANGLE}\n2 24 0 0 0 1 0 0`,
+            'stud-logo4.dat': '4 16 0 0 0 1 0 0 1 0 1 0 0 1',
+        });
+        expect(studLogoFiles(library, false)).toEqual(['stud-logo.dat']);
         expect(studLogoFiles(library, true)).toEqual(['stud-logo4.dat']);
-        await Promise.all(['logo4.dat', 'stud-logo4.dat'].map((name) => library.load(name)));
-        const shape = (options: BuildOptions) => buildModel(library, 'a.dat', options)[0].geometry.faces
-            .map(({ fine, positions }) => [fine, positions.length / 9, positions[1]]);
-        expect(shape({})).toEqual([[false, 1, 0]]);
-        expect(shape({ studLogos: true })).toEqual([[false, 1, 0], [true, 1, -4]]);
-        expect(shape({ studLogos: true, roundStuds: true })).toEqual([[false, 2, 0], [true, 1, -3.8]]);
+        const shape = (options: BuildOptions) => {
+            const { faces, edges } = buildModel(library, 'a.dat', options)[0].geometry;
+            return [faces.reduce((sum, { positions }) => sum + positions.length / 9, 0), edges.length];
+        };
+        expect(shape({ studLogos: true })).toEqual([1, 0]); // Not loaded yet: the plain stud
+        await Promise.all(['stud-logo.dat', 'stud-logo4.dat'].map((name) => library.load(name)));
+        expect(shape({})).toEqual([1, 0]);
+        expect(shape({ studLogos: true })).toEqual([1, 1]);
+        expect(shape({ studLogos: true, raisedLogos: true })).toEqual([2, 0]);
     });
 
     it('measures the model', async () => {

@@ -56,8 +56,8 @@ export interface BuildOptions {
     texmapFallback?: boolean;
     /** Put a logo on the studs (see studLogoFiles). */
     studLogos?: boolean;
-    /** With a logo, also round the edge of the stud, as on real parts. */
-    roundStuds?: boolean;
+    /** A raised logo on a stud with a rounded edge, as on real parts, instead of lines on a sharp one. */
+    raisedLogos?: boolean;
     /** Which colours are transparent. None if left out. */
     isTransparent?: (code: number) => boolean;
     /** Flattened parts to reuse and add to. Belongs to one library. */
@@ -66,27 +66,16 @@ export interface BuildOptions {
 
 export type PartCache = Map<string, Geometry>;
 
-/** The official studs with a raised logo all have a rounded edge. Without that, the logo goes on the plain stud. */
-const STUD_LOGOS: Record<string, { rounded: string; logo: Mat }> = {
-    'stud.dat': { rounded: 'stud-logo4.dat', logo: [0, -4, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1] },
-    'stud2.dat': { rounded: 'stud2-logo4.dat', logo: [0, 0, 0, 0.62, 0, 0, 0, 0.62, 0, 0, 0, 0.62] },
+/** The official studs with a logo: drawn as lines on a sharp stud, or raised on a stud with a rounded edge. */
+const STUD_LOGOS: Record<string, { lines: string; raised: string }> = {
+    'stud.dat': { lines: 'stud-logo.dat', raised: 'stud-logo4.dat' },
+    'stud2.dat': { lines: 'stud2-logo.dat', raised: 'stud2-logo4.dat' },
 };
-const LOGO_FILE = 'logo4.dat';
+const studLogo = (name: string, raised = false) => STUD_LOGOS[normalizeName(name)]?.[raised ? 'raised' : 'lines'];
 
 /** The files that must be loaded to show logos on the studs in the library. */
-export function studLogoFiles(library: Library, rounded: boolean): string[] {
-    const used = Object.entries(STUD_LOGOS).filter(([plain]) => library.get(plain));
-    return rounded ? used.map(([, stud]) => stud.rounded) : used.length > 0 ? [LOGO_FILE] : [];
-}
-
-const withLogo = new WeakMap<LDrawFile, LDrawFile>();
-function addLogo(stud: LDrawFile, matrix: Mat): LDrawFile {
-    let file = withLogo.get(stud);
-    if (!file) {
-        const logo: Command = { type: 1, color: 16, matrix, file: LOGO_FILE, invert: false, clip: true };
-        withLogo.set(stud, file = { ...stud, commands: [...stud.commands, logo] });
-    }
-    return file;
+export function studLogoFiles(library: Library, raised: boolean): string[] {
+    return Object.keys(STUD_LOGOS).filter((plain) => library.get(plain)).map((plain) => studLogo(plain, raised));
 }
 
 export function resolveColor(code: number, parent: ColorRef): ColorRef {
@@ -238,11 +227,8 @@ function isShown(command: Command, options: BuildOptions): boolean {
 const isSeeThrough = ({ code, edge }: ColorRef, { isTransparent }: BuildOptions) => !edge && (isTransparent?.(code) ?? false);
 
 function findFile(library: Library, name: string, options: BuildOptions): LDrawFile | undefined {
-    const plain = library.get(name), stud = options.studLogos ? STUD_LOGOS[normalizeName(name)] : undefined;
-    if (!stud || !plain) {
-        return plain;
-    }
-    return options.roundStuds ? library.get(stud.rounded) ?? plain : addLogo(plain, stud.logo);
+    const logo = options.studLogos ? studLogo(name, options.raisedLogos) : undefined;
+    return (logo && library.get(logo)) || library.get(name);
 }
 
 /** The letters alone, without the stud. */
@@ -261,7 +247,7 @@ export function buildModel(library: Library, main: string, options: BuildOptions
     const context: Context = { matrix: IDENTITY, color: MAIN_COLOR, cull: true, seeThrough: false, invert: false, fine: false, texmap: null };
     const batches = new Map<string, Batch>();
     const parts: PartCache = options.parts ?? new Map();
-    const variant = `${options.texmapFallback ?? false}|${options.studLogos ?? false}|${options.roundStuds ?? false}`;
+    const variant = `${options.texmapFallback ?? false}|${options.studLogos ?? false}|${options.raisedLogos ?? false}`;
     const flatten = (name: string, file: LDrawFile, invert: boolean): Geometry => {
         const key = `${normalizeName(name)}|${invert}|${variant}`;
         let geometry = parts.get(key);

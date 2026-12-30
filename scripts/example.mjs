@@ -38,7 +38,7 @@ const add = (name) => {
     }
 };
 collect(own);
-['stud-logo4.dat', 'stud2-logo4.dat'].forEach(add); // For the stud logos
+['stud-logo.dat', 'stud2-logo.dat', 'stud-logo4.dat', 'stud2-logo4.dat'].forEach(add); // For the stud logos
 
 const mpd = [own, ...added].join('\n\n') + '\n';
 writeFileSync(join(OUT, 'flower-shop.mpd'), mpd);

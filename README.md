@@ -42,7 +42,7 @@ while a model is shown, so changing the view only rebuilds the list of instances
 
 Transparent surfaces are sorted per pixel (`src/render/transparency.ts`), so they never swap places while turning. That
 takes a few extra passes over the transparent parts only; models without them are drawn in one go.
-Stud logos go on the part's own sharp studs; photo mode uses the official studs with a logo, which have a rounded edge.
+Stud logos are lines on sharp studs (`stud-logo.dat`). Photo mode draws no lines, so there they are raised, on studs with a rounded edge (`stud-logo4.dat`).
 Nothing inside a transparent part is culled, as in LDView, so a print also shows from behind.
 In photo mode they filter the light behind them, like clear plastic with crisp reflections and a little haze (`update({ haze: 0.12 })`); `update({ clearer: false })` covers it with their colour
 instead, as normal mode does.
