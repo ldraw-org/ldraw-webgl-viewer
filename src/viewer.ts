@@ -5,6 +5,7 @@ import { buildModel, modelBounds, STUD_LOGOS, type Batch, type Bounds, type Part
 import { parseColors, type ColorTable } from './ldraw/colors';
 import { Library, type LibraryOptions } from './ldraw/library';
 import type { Mat, Vec3 } from './ldraw/matrix';
+import type { Preview } from './ldraw/parse';
 import { pickInstance } from './ldraw/pick';
 import { Axes, axisWidth } from './render/axes';
 import { isMetal, Materials } from './render/materials';
@@ -36,6 +37,8 @@ export interface ViewState {
     originArrows: boolean;
     /** The names +X, −Y and +Z at the ends of the axes. */
     originLabels: boolean;
+    /** LDraw colour code for what has the main colour, 16. Null: as the !PREVIEW line of the file says, or else ViewerOptions.color. */
+    mainColor: number | null;
     /** Edge lines in the colours LDConfig.ldr gives them, instead of black. */
     coloredLines: boolean;
     /** A cube in the corner that turns the camera, with a button that resets it. */
@@ -114,7 +117,7 @@ export interface ViewerEvents {
 
 const INITIAL: ViewState = {
     mode: 'default', shuffle: 0, photo: false, refine: true, clearer: true, haze: 0.12, studLogos: false, texmapFallback: false, origin: false, originWidth: 'auto', originArrows: true, originLabels: true, coloredLines: false,
-    viewCube: false,
+    viewCube: false, mainColor: null,
 };
 /** Changing these leaves the model as it is. */
 const REDRAW_ONLY = ['origin', 'originWidth', 'originArrows', 'originLabels', 'refine', 'haze', 'viewCube'];
@@ -152,6 +155,26 @@ const SHADOW_BLUR = 3;
 /** How long nothing may change before the picture in photo mode is refined, in milliseconds. */
 const REST = 100;
 
+/** 30 degrees up and 45 to the right of the front, as in https://www.ldraw.org/article/398.html */
+const STANDARD_VIEW = [1, Math.SQRT2 * Math.tan(Math.PI / 6), 1] as const;
+/** Half a turn around x, from LDraw's coordinates to those of three.js. */
+const FLIP = new THREE.Quaternion(1, 0, 0, 0);
+
+/** The turn in a !PREVIEW line, in the coordinates of three.js. None for a matrix that does more than turn. */
+export function turnOf(preview?: Preview): THREE.Quaternion {
+    const turn = new THREE.Quaternion();
+    if (preview) {
+        const [, , , a, b, c, d, e, f, g, h, i] = preview.matrix;
+        const matrix = new THREE.Matrix4().set(a, b, c, 0, d, e, f, 0, g, h, i, 0, 0, 0, 0, 1);
+        const [x, y, z] = [0, 1, 2].map((column) => new THREE.Vector3().setFromMatrixColumn(matrix, column));
+        const square = [x.dot(y), y.dot(z), z.dot(x), x.length() - 1, y.length() - 1, z.length() - 1].every((v) => Math.abs(v) < 0.01);
+        if (square && matrix.determinant() > 0) {
+            turn.setFromRotationMatrix(matrix).normalize().premultiply(FLIP).multiply(FLIP.clone().invert());
+        }
+    }
+    return turn;
+}
+
 export class LDrawViewer extends EventTarget {
     /** The three.js objects underneath, for what this class has no method for. Call render() after changing something. */
     readonly renderer: THREE.WebGLRenderer;
@@ -186,6 +209,8 @@ export class LDrawViewer extends EventTarget {
     private flattened: PartCache = new Map();
     private readonly geometries = new GeometryCache();
     private main = '';
+    /** How the model is turned before the camera looks at it: its !PREVIEW line. */
+    private readonly turned = new THREE.Quaternion();
     private colors: ColorTable = new Map();
     private materials: Materials | null = null;
     private model: THREE.Group | null = null;
@@ -236,7 +261,6 @@ export class LDrawViewer extends EventTarget {
         this.renderer.debug.checkShaderErrors = false;
 
         this.scene.background = new THREE.Color(options.background ?? 0xFFFFFF);
-        this.stage.rotation.x = Math.PI;
         this.axes.visible = false;
         this.stage.add(this.axes, this.overlay);
         for (const light of [this.sun, this.passLight]) {
@@ -272,6 +296,7 @@ export class LDrawViewer extends EventTarget {
                     cameraMoved();
                 },
                 home: () => this.homeCamera(),
+                turned: () => this.turned,
             });
         }
         this.resizeObserver = new ResizeObserver(() => {
@@ -297,6 +322,11 @@ export class LDrawViewer extends EventTarget {
 
     get state(): Readonly<ViewState> {
         return this.view;
+    }
+
+    /** The LDraw colour code that the main colour, 16, is shown in now. */
+    get mainColor(): number {
+        return this.view.mainColor ?? this.library?.get(this.main)?.preview?.color ?? this.color;
     }
 
     /** Files that were referred to but could not be found. */
@@ -419,6 +449,7 @@ export class LDrawViewer extends EventTarget {
         this.recolored.clear();
         this.highlighted = null;
         this.main = source.main;
+        this.turned.copy(turnOf(library.get(source.main)?.preview));
         this.colors = parseColors(source.ldconfig);
         this.materials?.dispose();
         this.materials = new Materials(this.colors, this.requestRender);
@@ -533,6 +564,7 @@ export class LDrawViewer extends EventTarget {
         }
         const current = ++this.builds;
         const { mode, shuffle, studLogos, texmapFallback, origin } = this.view;
+        const color = this.mainColor;
         if (studLogos) {
             await Promise.all(Object.entries(STUD_LOGOS)
                 .filter(([plain]) => library.get(plain))
@@ -543,9 +575,9 @@ export class LDrawViewer extends EventTarget {
         }
 
         const harlequin = mode === 'harlequin' ? shuffle : undefined;
-        const key = `${harlequin}|${texmapFallback}|${studLogos}`;
+        const key = `${harlequin}|${texmapFallback}|${studLogos}|${color}`;
         if (key !== this.batchKey) {
-            this.batches = buildModel(library, this.main, { color: this.color, harlequin, texmapFallback, studLogos, parts: this.flattened });
+            this.batches = buildModel(library, this.main, { color, harlequin, texmapFallback, studLogos, parts: this.flattened });
             this.batchKey = key;
             this.partList = null;
             this.bounds = modelBounds(this.batches);
@@ -683,8 +715,8 @@ export class LDrawViewer extends EventTarget {
 
     private place(): void {
         const { min, max } = this.bounds ?? { min: [0, 0, 0], max: [0, 0, 0] };
-        // Half a turn around x negates y and z
-        this.stage.position.set(-(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
+        this.stage.quaternion.copy(this.turned).multiply(FLIP);
+        this.stage.position.set(min[0] + max[0], min[1] + max[1], min[2] + max[2]).multiplyScalar(-0.5).applyQuaternion(this.stage.quaternion);
         this.stage.updateMatrixWorld();
     }
 
@@ -785,12 +817,12 @@ export class LDrawViewer extends EventTarget {
         this.requestRender();
     }
 
-    /** Default camera: three-quarter view with the whole model in the frame. */
+    /** The standard view of the !PREVIEW specification, with the whole model in the frame. */
     private fit(width: number, height: number): void {
         const { camera, controls, radius } = this;
         const distance = 10 * radius;
         controls.target.set(0, 0, 0);
-        camera.position.set(1, 0.7, 1).setLength(distance);
+        camera.position.set(...STANDARD_VIEW).setLength(distance);
         camera.near = 0;
         camera.far = 2 * distance;
         controls.update();

@@ -76,6 +76,7 @@ Without a bundler, `<script type="module" src="standalone.js">` does the same; t
 | `photo` `stud-logos` `origin` `colored-lines` `texture-fallback` | On when present |
 | `view-cube` | A cube in the top right corner: click a side to look from there, or drag it. The house on it resets the camera |
 | `no-origin-arrows` `no-origin-labels` | Leave out the arrowheads or the names of the axes that `origin` shows |
+| `main-color` | LDraw colour code for what has the main colour, 16 |
 | `background` | A CSS colour |
 
 It is 400 pixels high until your CSS says otherwise. What is between the tags shows in browsers without WebGL.
@@ -145,6 +146,13 @@ Copy `dist/package/ldraw-viewer.compat.js` to `public/assets/`, and make it the 
 `ldbi-scripts.blade.php`. Nothing else has to change.
 
 ## Views
+
+A part with a `!PREVIEW` line starts turned as it says, in the colour it gives, and the house and `fitCamera()` go back to that. The camera starts in the
+standard view of [the specification](https://www.ldraw.org/article/398.html), 30° up and 45° to the right. The viewer always centres a
+part, so the position in the line has no effect; neither does a matrix that does more than turn.
+
+`update({ mainColor: 4 })` shows the main colour, 16, in another one, and `null` goes back to the start. `viewer.mainColor` is the one in use.
+`parseColors(source.ldconfig)` has them all, each with its `group` in `LDConfig.ldr`, for a list to choose from.
 
 Harlequin mode gives every line of a part, or every part in a model and its submodels, a colour (loose surfaces in a submodel, as of a bent hose, share one), different from what it touches as far as 19 colours allow, and not similar to it if that can be helped
 (`src/ldraw/harlequin.ts`). `update({ mode: 'harlequin', shuffle: 7 })` picks others for each number; with the compat script,

@@ -81,14 +81,16 @@ describe('parseLDraw', () => {
 
 describe('colours', () => {
     const colors = parseColors([
+        '0 // LDraw Transparent Colours',
         '0 !COLOUR Trans_Red   CODE 36 VALUE #C91A09 EDGE #880000 ALPHA 128',
+        '0 // LDraw Chrome Plated Colours',
         '0 !COLOUR Chrome_Gold CODE 334 VALUE #DFC176 EDGE #C2982E CHROME',
         '0 !COLOUR Glitter CODE 114 VALUE #DF6695 EDGE #9A2A66 ALPHA 128 MATERIAL GLITTER VALUE #923978 FRACTION 0.17',
     ].join('\r\n'));
 
     it('reads LDConfig', () => {
-        expect(colors.get(36)).toMatchObject({ name: 'Trans_Red', value: 0xC91A09, edge: 0x880000, alpha: 128, finish: null });
-        expect(colors.get(334)).toMatchObject({ alpha: 255, finish: 'CHROME' });
+        expect(colors.get(36)).toMatchObject({ name: 'Trans_Red', value: 0xC91A09, edge: 0x880000, alpha: 128, finish: null, group: 'Transparent' });
+        expect(colors.get(334)).toMatchObject({ alpha: 255, finish: 'CHROME', group: 'Chrome Plated' });
         expect(colors.get(114)).toMatchObject({ value: 0xDF6695, alpha: 128 });
         expect(colors.get(114)!.finish).toMatch(/^MATERIAL GLITTER/);
     });

@@ -10,6 +10,8 @@ export interface LDrawColor {
     luminance: number;
     /** CHROME, PEARLESCENT, RUBBER, MATTE_METALLIC, METAL or "MATERIAL ..." */
     finish: string | null;
+    /** The heading it is under in LDConfig.ldr: `Solid` for `0 // LDraw Solid Colours`. Empty without one. */
+    group: string;
 }
 
 export type ColorTable = Map<number, LDrawColor>;
@@ -17,7 +19,12 @@ export type ColorTable = Map<number, LDrawColor>;
 /** Parse the !COLOUR lines of LDConfig.ldr. */
 export function parseColors(ldconfig: string): ColorTable {
     const colors: ColorTable = new Map();
+    let group = '';
     for (const line of ldconfig.split(/\r\n|\r|\n/)) {
+        const heading = /^\s*0\s+\/\/\s+LDraw\s+(.+?)\s+Colours\s*$/i.exec(line);
+        if (heading) {
+            group = heading[1];
+        }
         const head = /^\s*0\s+!COLOUR\s+(\S+)\s+(.*)$/i.exec(line);
         if (!head) {
             continue;
@@ -44,6 +51,7 @@ export function parseColors(ldconfig: string): ColorTable {
             alpha: number('ALPHA', 255),
             luminance: number('LUMINANCE', 0),
             finish: finish ? finish[1].trim() : null,
+            group,
         });
     }
     return colors;
@@ -64,5 +72,6 @@ export function lookupColor(colors: ColorTable, code: number): LDrawColor {
         alpha: code >= 0x3000000 && direct ? 128 : 255,
         luminance: 0,
         finish: null,
+        group: '',
     };
 }

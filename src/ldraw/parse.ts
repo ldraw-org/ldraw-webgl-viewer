@@ -27,7 +27,11 @@ export interface LDrawFile {
     description: string;
     certified: boolean;
     commands: Command[];
+    /** How to show the part at first: its !PREVIEW line. */
+    preview?: Preview;
 }
+
+export interface Preview { color: number; matrix: Mat }
 
 export interface ParsedText {
     /** In file order; the first is the main file. */
@@ -200,6 +204,13 @@ export function parseLDraw(text: string, name: string): ParsedText {
                     texmaps.at(-1)!.inFallback = true;
                 } else if (action === 'END') {
                     texmaps.pop();
+                }
+                break;
+            }
+            case '!PREVIEW': {
+                const [color, ...matrix] = args.map(Number);
+                if (args.length === 13 && ![color, ...matrix].some(Number.isNaN)) {
+                    current.preview = { color, matrix };
                 }
                 break;
             }

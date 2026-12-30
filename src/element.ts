@@ -19,7 +19,7 @@ const EVENTS: (keyof ViewerEvents)[] = ['loadstart', 'load', 'error', 'viewchang
 const STYLE = ':host{display:block;height:400px}:host([hidden]){display:none}div{width:100%;height:100%;overflow:hidden}canvas{display:block;outline-offset:-2px}';
 
 export class LDrawViewerElement extends HTMLElement {
-    static readonly observedAttributes = [...SOURCE, 'mode', 'background', ...Object.keys(TOGGLES), ...Object.keys(SWITCHES)];
+    static readonly observedAttributes = [...SOURCE, 'mode', 'background', 'main-color', ...Object.keys(TOGGLES), ...Object.keys(SWITCHES)];
 
     private current: LDrawViewer | null = null;
     /** Set by load(), so that it is shown again when the tag is moved to another place in the page. */
@@ -88,7 +88,7 @@ export class LDrawViewerElement extends HTMLElement {
         if (this.hoverWanted) {
             this.current.addEventListener('parthover', this.forward);
         }
-        const view: Partial<ViewState> = { mode: this.mode };
+        const view: Partial<ViewState> = { mode: this.mode, mainColor: this.mainColor };
         for (const [name, key] of Object.entries(TOGGLES)) {
             view[key] = this.hasAttribute(name);
         }
@@ -127,6 +127,8 @@ export class LDrawViewerElement extends HTMLElement {
             this.current.setBackground(value ?? 0xFFFFFF);
         } else if (name === 'mode') {
             this.run(this.current.update({ mode: this.mode }));
+        } else if (name === 'main-color') {
+            this.run(this.current.update({ mainColor: this.mainColor }));
         } else if (name in SWITCHES) {
             this.run(this.current.update({ [SWITCHES[name]]: value === null }));
         } else {
@@ -139,6 +141,11 @@ export class LDrawViewerElement extends HTMLElement {
     private get mode(): Mode {
         const mode = this.getAttribute('mode');
         return mode === 'harlequin' || mode === 'bfc' ? mode : 'default';
+    }
+
+    private get mainColor(): number | null {
+        const code = this.getAttribute('main-color')?.trim();
+        return code && !Number.isNaN(Number(code)) ? Number(code) : null;
     }
 
     private readonly forward = (event: Event): void => {

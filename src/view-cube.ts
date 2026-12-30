@@ -1,3 +1,4 @@
+import { Matrix4, Vector3, type Quaternion } from 'three';
 import type { CameraView } from './viewer';
 
 type Triple = [number, number, number];
@@ -8,6 +9,8 @@ export interface CameraAccess {
     set(camera: CameraView): void;
     /** Where the camera starts, without going there. */
     home(): CameraView;
+    /** How the model is turned, so that the cube names its own sides. */
+    turned(): Quaternion;
 }
 
 /** Named as in LDraw, where the front is -Z and the top -Y. The camera has Y up and the front at +Z. */
@@ -42,6 +45,13 @@ const HOUSE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8 8 2.5
 
 const clamp = (value: number, limit: number) => Math.max(-limit, Math.min(limit, value));
 const dot = (a: Triple, b: Triple) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/** The same turn in CSS, where y points down. */
+export function cssTurn(turn: Quaternion): string {
+    const down = new Matrix4().makeScale(1, -1, 1);
+    const { elements } = new Matrix4().makeRotationFromQuaternion(turn).premultiply(down).multiply(down);
+    return `matrix3d(${elements.map((v) => +v.toFixed(6)).join()})`;
+}
 
 export interface Angles { yaw: number; pitch: number }
 
@@ -89,7 +99,7 @@ export class ViewCube {
             button.style.transform = `${turn} translateZ(21px)`;
             button.addEventListener('click', (event) => {
                 if (this.moved < DRAG_START || event.detail === 0) { // Not the end of a drag; 0 is the keyboard
-                    this.lookFrom(from);
+                    this.lookFrom(this.turned(from));
                 }
             });
             return { from, button };
@@ -124,10 +134,15 @@ export class ViewCube {
     /** Turn the cube as the camera sees the model. */
     draw(): void {
         const { direction } = this.camera.get(), { yaw, pitch } = anglesOf(direction);
-        this.cube.style.transform = `rotateX(${-pitch}rad) rotateY(${-yaw}rad)`;
+        this.cube.style.transform = `rotateX(${-pitch}rad) rotateY(${-yaw}rad) ${cssTurn(this.camera.turned())}`;
         for (const { from, button } of this.sides) {
-            button.tabIndex = dot(from, direction) > 0.01 ? 0 : -1; // Only the sides that show
+            button.tabIndex = dot(this.turned(from), direction) > 0.01 ? 0 : -1; // Only the sides that show
         }
+    }
+
+    /** Where a side is, with the model turned. */
+    private turned(side: Triple): Triple {
+        return new Vector3(...side).applyQuaternion(this.camera.turned()).toArray();
     }
 
     /** Leave the camera where it is now. */
