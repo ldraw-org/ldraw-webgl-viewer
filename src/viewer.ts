@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import type { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildModel, modelBounds, studLogoFiles, type Batch, type Bounds, type PartCache } from './ldraw/build';
 import { lookupColor, parseColors, type ColorTable } from './ldraw/colors';
@@ -13,6 +13,7 @@ import { PASSES, passLights, Refiner, type PassLight } from './render/refine';
 import { Rounding } from './render/rounding';
 import { createModelObject, disposeModelObject, GeometryCache } from './render/scene';
 import { isClear, markOverlay, TransparentPass } from './render/transparency';
+import { CameraControls } from './camera-controls';
 import { LightDial } from './light-dial';
 import { ViewCube } from './view-cube';
 
@@ -282,8 +283,7 @@ export class LDrawViewer extends EventTarget {
         }
         this.scene.add(this.stage, this.camera, this.ambient, this.sun, this.passLight);
 
-        this.controls = new OrbitControls(this.camera, canvas);
-        this.controls.zoomToCursor = true;
+        this.controls = new CameraControls(this.camera, canvas);
         this.controls.addEventListener('start', () => this.cube?.stop());
         const cameraMoved = () => {
             const camera = this.getCamera();
