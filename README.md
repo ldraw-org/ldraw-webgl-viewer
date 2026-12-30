@@ -171,7 +171,7 @@ They point to +X, −Y and +Z, as in the LDraw specification, where −Y is up.
 
 `update({ lightAngle: 90 })` turns the light of photo mode a quarter around the model, counterclockwise from above, with its shadows and what shiny and clear parts reflect. 0 is where it starts.
 
-The mouse wheel zooms towards the pointer.
+The mouse wheel zooms towards the pointer, and a pinch towards the middle between the fingers. Zoomed in, a drag turns the model around the spot it started on. With the whole model in view it turns around its middle.
 
 ## Licence
 

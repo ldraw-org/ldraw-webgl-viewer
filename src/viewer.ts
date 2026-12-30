@@ -6,7 +6,7 @@ import { lookupColor, parseColors, type ColorTable } from './ldraw/colors';
 import { Library, type LibraryOptions } from './ldraw/library';
 import type { Mat, Vec3 } from './ldraw/matrix';
 import type { Preview } from './ldraw/parse';
-import { pickInstance } from './ldraw/pick';
+import { pickInstance, type Hit } from './ldraw/pick';
 import { Axes, axisWidth } from './render/axes';
 import { isMetal, Materials } from './render/materials';
 import { PASSES, passLights, Refiner, type PassLight } from './render/refine';
@@ -152,6 +152,8 @@ const PHOTO_LIGHT: Light = { sky: 0.17, ground: 0.32, front: 0.17, above: 0.9 };
 const ROOM = 0.18;
 /** High up on the left in the default view, so that the shadows fall to the right. ViewState.lightAngle turns it. */
 const SUN = [-0.35, 1.3, 0.45] as const;
+/** How much of the canvas a model fills at first. */
+const FIT = 0.9;
 /** How far the pointer may move in a click, in CSS pixels. */
 const CLICK = 5;
 /** Pixels across the shadows. Large models need more to have shadows of single studs, but it takes 64 MB. */
@@ -244,6 +246,8 @@ export class LDrawViewer extends EventTarget {
     private readonly listening = new AbortController();
     private environment: THREE.Texture | null = null;
     private fitted = false;
+    /** Half the width and height of the model from the default side, in LDraw units. */
+    private readonly extent = new THREE.Vector2(1, 1);
     private disposed = false;
     private frame = 0;
     private restTimer = 0;
@@ -283,7 +287,9 @@ export class LDrawViewer extends EventTarget {
         }
         this.scene.add(this.stage, this.camera, this.ambient, this.sun, this.passLight);
 
-        this.controls = new CameraControls(this.camera, canvas);
+        const controls = new CameraControls(this.camera, canvas);
+        controls.pivotAt = (x, y) => this.pivotAt(x, y);
+        this.controls = controls;
         this.controls.addEventListener('start', () => this.cube?.stop());
         const cameraMoved = () => {
             const camera = this.getCamera();
@@ -387,6 +393,12 @@ export class LDrawViewer extends EventTarget {
 
     /** What is at this place in the browser window, as in the clientX and clientY of a mouse event. */
     pick(clientX: number, clientY: number): PartHit | null {
+        const hit = this.hitAt(clientX, clientY);
+        const part = hit && this.parts.find(({ id }) => id === hit.id);
+        return part ? { part, point: hit.point } : null;
+    }
+
+    private hitAt(clientX: number, clientY: number): Hit | null {
         const box = this.renderer.domElement.getBoundingClientRect();
         if (!this.model || box.width === 0 || box.height === 0) {
             return null;
@@ -397,9 +409,20 @@ export class LDrawViewer extends EventTarget {
         for (const point of [start, end]) {
             this.stage.worldToLocal(point.unproject(this.camera));
         }
-        const hit = pickInstance(this.batches, start.toArray(), end.sub(start).normalize().toArray(), (id) => this.hidden.has(id));
-        const part = hit && this.parts.find(({ id }) => id === hit.id);
-        return part ? { part, point: hit.point } : null;
+        return pickInstance(this.batches, start.toArray(), end.sub(start).normalize().toArray(), (id) => this.hidden.has(id));
+    }
+
+    /**
+     * What to turn the model around when it is grabbed here. Zoomed in, that is the spot under the pointer, or else what is
+     * in the middle of the canvas. With the whole model in view it is the middle of the model, so it does not swing away.
+     */
+    private pivotAt(clientX: number, clientY: number): THREE.Vector3 | null {
+        if (this.camera.zoom * FIT <= this.fitZoom()) {
+            return new THREE.Vector3();
+        }
+        const { left, top, width, height } = this.renderer.domElement.getBoundingClientRect();
+        const hit = this.hitAt(clientX, clientY) ?? this.hitAt(left + width / 2, top + height / 2);
+        return hit && this.stage.localToWorld(new THREE.Vector3(...hit.point));
     }
 
     /** Where a point of the model is on the canvas, in CSS pixels from its top left. For labels: see the `render` event. */
@@ -843,14 +866,14 @@ export class LDrawViewer extends EventTarget {
         this.camera.top = height / 2;
         this.camera.bottom = -height / 2;
         if (!this.fitted) {
-            this.fit(width, height);
+            this.fit();
         }
         this.camera.updateProjectionMatrix();
         this.requestRender();
     }
 
     /** The standard view of the !PREVIEW specification, with the whole model in the frame. */
-    private fit(width: number, height: number): void {
+    private fit(): void {
         const { camera, controls, radius } = this;
         const distance = 10 * radius;
         controls.target.set(0, 0, 0);
@@ -860,7 +883,7 @@ export class LDrawViewer extends EventTarget {
         controls.update();
         camera.updateMatrixWorld();
 
-        const extent = new THREE.Vector2(1, 1);
+        const extent = this.extent.set(1, 1);
         if (this.bounds) {
             const { min, max } = this.bounds;
             const corner = new THREE.Vector3();
@@ -870,8 +893,13 @@ export class LDrawViewer extends EventTarget {
                 extent.max(new THREE.Vector2(Math.abs(corner.x), Math.abs(corner.y)));
             }
         }
-        camera.zoom = 0.9 * Math.min(width / (2 * extent.x), height / (2 * extent.y));
+        camera.zoom = this.fitZoom();
         this.fitted = true;
+    }
+
+    /** The zoom that shows the whole model from the default side. */
+    private fitZoom(): number {
+        return FIT * Math.min(this.camera.right / this.extent.x, this.camera.top / this.extent.y);
     }
 
     private draw(): void {
