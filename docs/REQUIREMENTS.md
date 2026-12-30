@@ -56,7 +56,9 @@ Line types 1 to 5 including conditional lines, MPD, BFC, `!TEXMAP` (planar, cyli
 - Photo mode keeps colours close to LDConfig's: soft light and little gloss, except on chrome and metal.
 - Harlequin gives touching parts different colours, and new ones on every press. The same `shuffle` number gives the same colours,
   so screenshots can be compared.
-- The origin axes are drawn as in the LDraw specification: +X, −Y (green, up) and +Z, with arrowheads and names. Currently blue points to −Z, and there are no names.
+- The origin axes are drawn as in the LDraw specification: +X, −Y (green, up) and +Z, with arrowheads and names that can be left out. Currently green points up but blue to −Z, and there are no names.
+- The mouse wheel zooms towards the pointer. Currently towards the middle.
+- A cube in the corner turns the camera, for pages that ask for it.
 
 ## Not done yet
 

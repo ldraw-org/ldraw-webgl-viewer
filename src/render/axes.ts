@@ -6,23 +6,21 @@ import { markOverlay } from './transparency';
 
 type Triple = [number, number, number];
 
-/** As drawn in the LDraw specification, where -Y is up. The lines go from the first colour to the second. */
-const AXES: { name: string; to: Triple; ink: string; from: Triple; end: Triple }[] = [
-    { name: '+X', to: [1, 0, 0], ink: '#C00000', from: [1, 0, 0], end: [1, 0.6, 0] },
-    { name: '\u2212Y', to: [0, -1, 0], ink: '#007000', from: [0, 1, 0], end: [0.6, 1, 0] },
-    { name: '+Z', to: [0, 0, 1], ink: '#0000E0', from: [0, 0, 1], end: [0, 0.6, 1] },
+/** As drawn in the LDraw specification, where -Y is up. The names are darker, to be easy to read. */
+const AXES: { name: string; to: Triple; color: THREE.Color; ink: string }[] = [
+    { name: '+X', to: [1, 0, 0], color: new THREE.Color('#E8302A'), ink: '#C00000' },
+    { name: '\u2212Y', to: [0, -1, 0], color: new THREE.Color('#1FBF3A'), ink: '#007000' },
+    { name: '+Z', to: [0, 0, 1], color: new THREE.Color('#2A6BFF'), ink: '#0000E0' },
 ];
 /** In CSS pixels: the size of a label, and how far beyond the tip of its arrow its middle is. */
 const WIDTH = 32, HEIGHT = 24, GAP = 14;
 
-/** The origin: x red, -y green, z blue, each with length 1, an arrowhead and its name. Ordinary lines are always one pixel wide, so these are strips. */
+/** The origin: x red, -y green, z blue, each with length 1, and if wanted an arrowhead and its name. Ordinary lines are always one pixel wide, so these are strips. */
 export class Axes extends LineSegments2 {
     private readonly head = new THREE.ConeGeometry(1, 1, 24);
-    private readonly ends = AXES.map(({ name, to, ink, end }) => {
+    private readonly ends = AXES.map(({ name, to, color, ink }) => {
         const axis = new THREE.Vector3(...to);
-        const arrow = new THREE.Mesh(this.head, new THREE.MeshBasicMaterial({
-            color: new THREE.Color(...end), depthTest: false, toneMapped: false, transparent: true,
-        }));
+        const arrow = new THREE.Mesh(this.head, new THREE.MeshBasicMaterial({ color, depthTest: false, toneMapped: false, transparent: true }));
         arrow.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis);
         arrow.renderOrder = 2;
         return { axis, arrow, sprite: label(name, ink) };
@@ -32,7 +30,7 @@ export class Axes extends LineSegments2 {
         super(
             new LineSegmentsGeometry()
                 .setPositions(AXES.flatMap(({ to }) => [0, 0, 0, ...to]))
-                .setColors(AXES.flatMap(({ from, end }) => [...from, ...end])),
+                .setColors(AXES.flatMap(({ color }) => [...color.toArray(), ...color.toArray()])),
             // Drawn over the model: the origin is usually inside the part
             new LineMaterial({ vertexColors: true, depthTest: false, toneMapped: false, transparent: true }),
         );
@@ -42,12 +40,16 @@ export class Axes extends LineSegments2 {
     }
 
     /** Give the lines a thickness in CSS pixels, with arrowheads to match, and keep the labels the same size on screen. */
-    fit(width: number, zoom: number): void {
+    fit(width: number, zoom: number, { arrows, labels }: { arrows: boolean; labels: boolean }): void {
         this.material.linewidth = width;
-        const pixel = 1 / (zoom * this.scale.x), radius = 3 + width, length = 2.4 * radius;
+        const pixel = 1 / (zoom * this.scale.x), radius = 3 + width, length = arrows ? 2.4 * radius : 0;
         for (const { axis, arrow, sprite } of this.ends) {
-            arrow.scale.set(radius * pixel, length * pixel, radius * pixel);
-            arrow.position.copy(axis).multiplyScalar(1 + length / 2 * pixel);
+            arrow.visible = arrows;
+            if (arrows) {
+                arrow.scale.set(radius * pixel, length * pixel, radius * pixel);
+                arrow.position.copy(axis).multiplyScalar(1 + length / 2 * pixel);
+            }
+            sprite.visible = labels;
             sprite.scale.set(WIDTH * pixel, HEIGHT * pixel, 1);
             sprite.position.copy(axis).multiplyScalar(1 + (length + GAP) * pixel);
         }

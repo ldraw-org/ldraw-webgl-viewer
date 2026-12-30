@@ -7,16 +7,19 @@ import { fetchSource } from './sources';
 import { LDrawViewer, type Mode, type ModelSource, type Parts, type ViewerEvents, type ViewState } from './viewer';
 
 const SOURCE = ['src', 'main', 'library', 'ldconfig'];
-const TOGGLES: Record<string, 'photo' | 'studLogos' | 'origin' | 'coloredLines' | 'texmapFallback'> = {
+const TOGGLES: Record<string, 'photo' | 'studLogos' | 'origin' | 'coloredLines' | 'texmapFallback' | 'viewCube'> = {
     'photo': 'photo', 'stud-logos': 'studLogos', 'origin': 'origin', 'colored-lines': 'coloredLines', 'texture-fallback': 'texmapFallback',
+    'view-cube': 'viewCube',
 };
+/** These are on without the attribute. */
+const SWITCHES: Record<string, 'originArrows' | 'originLabels'> = { 'no-origin-arrows': 'originArrows', 'no-origin-labels': 'originLabels' };
 const EVENTS: (keyof ViewerEvents)[] = ['loadstart', 'load', 'error', 'viewchange', 'camerachange', 'partclick', 'render'];
 
 // The size comes from the page: a rule for `ldraw-viewer` there goes before :host
 const STYLE = ':host{display:block;height:400px}:host([hidden]){display:none}div{width:100%;height:100%;overflow:hidden}canvas{display:block;outline-offset:-2px}';
 
 export class LDrawViewerElement extends HTMLElement {
-    static readonly observedAttributes = [...SOURCE, 'mode', 'background', ...Object.keys(TOGGLES)];
+    static readonly observedAttributes = [...SOURCE, 'mode', 'background', ...Object.keys(TOGGLES), ...Object.keys(SWITCHES)];
 
     private current: LDrawViewer | null = null;
     /** Set by load(), so that it is shown again when the tag is moved to another place in the page. */
@@ -71,7 +74,10 @@ export class LDrawViewerElement extends HTMLElement {
         const root = this.shadowRoot ?? this.attachShadow({ mode: 'open' });
         root.innerHTML = `<style>${STYLE}</style><div><canvas></canvas></div>`;
         try {
-            this.current = new LDrawViewer(root.querySelector('canvas')!, { background: this.getAttribute('background') ?? undefined });
+            this.current = new LDrawViewer(root.querySelector('canvas')!, {
+                background: this.getAttribute('background') ?? undefined,
+                view: { viewCube: this.hasAttribute('view-cube') }, // Stays after reset()
+            });
         } catch (error) {
             root.innerHTML = '<slot></slot>'; // What the page has between the tags
             // Later, so that a script that has just made this tag can still start listening
@@ -85,6 +91,9 @@ export class LDrawViewerElement extends HTMLElement {
         const view: Partial<ViewState> = { mode: this.mode };
         for (const [name, key] of Object.entries(TOGGLES)) {
             view[key] = this.hasAttribute(name);
+        }
+        for (const [name, key] of Object.entries(SWITCHES)) {
+            view[key] = !this.hasAttribute(name);
         }
         this.run(this.current.update(view));
         if (this.given) {
@@ -118,6 +127,8 @@ export class LDrawViewerElement extends HTMLElement {
             this.current.setBackground(value ?? 0xFFFFFF);
         } else if (name === 'mode') {
             this.run(this.current.update({ mode: this.mode }));
+        } else if (name in SWITCHES) {
+            this.run(this.current.update({ [SWITCHES[name]]: value === null }));
         } else {
             this.run(this.current.update({ [TOGGLES[name]]: value !== null }));
         }

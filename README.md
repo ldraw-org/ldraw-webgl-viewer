@@ -74,6 +74,8 @@ Without a bundler, `<script type="module" src="standalone.js">` does the same; t
 | `ldconfig` | Address of `LDConfig.ldr`, if it is not in `src` or `library` |
 | `mode` | `harlequin` or `bfc` |
 | `photo` `stud-logos` `origin` `colored-lines` `texture-fallback` | On when present |
+| `view-cube` | A cube in the top right corner: click a side to look from there, or drag it. The house on it resets the camera |
+| `no-origin-arrows` `no-origin-labels` | Leave out the arrowheads or the names of the axes that `origin` shows |
 | `background` | A CSS colour |
 
 It is 400 pixels high until your CSS says otherwise. What is between the tags shows in browsers without WebGL.
@@ -89,7 +91,7 @@ All are `CustomEvent`s on the tag, with these in `detail`:
 | `load` | `parts`, `missing` | The model is ready. `missing` lists files that were not found |
 | `error` | `error` | Nothing could be shown |
 | `viewchange` | `state` | The mode or a toggle has changed |
-| `camerachange` | `camera` | The user moved the camera |
+| `camerachange` | `camera` | The user moved the camera, also with the cube |
 | `partclick` | `part`, `point`, `pointer` | A click or tap, not a drag. `part` is null beside the model |
 | `parthover` | `part`, `point`, `pointer` | The mouse got to another part, or left them |
 | `render` | | A new picture was drawn |
@@ -132,6 +134,9 @@ await viewer.load(await fetchSource('/webgl/part/123', { main: '3001.dat' }));
 viewer.dispose();
 ```
 
+`new LDrawViewer(canvas, { view: { viewCube: true, originLabels: false } })` starts with other settings than usual, and `reset()` goes back to
+them. `update()` takes the same ones. The cube is placed in the element around the canvas, which gets `position: relative` if it has no position.
+
 `textSource()` takes text you already have, `payloadSource()` the JSON, and `libraryFiles()` finds files in library folders.
 
 ### In the library as it is now
@@ -151,6 +156,9 @@ zoomed out until its lines would cover most of it, they get thinner than a pixel
 of stud logos do so sooner, and go away while the logo is too small to read. The axes at the origin
 get thicker when zooming in, from 1.5 to 6 pixels; `update({ originWidth: 3 })` fixes them at 3, `'auto'` goes back.
 They point to +X, −Y and +Z, as in the LDraw specification, where −Y is up.
+`update({ originArrows: false, originLabels: false })` leaves plain lines.
+
+The mouse wheel zooms towards the pointer.
 
 ## Licence
 

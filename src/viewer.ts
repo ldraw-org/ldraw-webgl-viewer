@@ -12,6 +12,7 @@ import { PASSES, passLights, Refiner, type PassLight } from './render/refine';
 import { Rounding } from './render/rounding';
 import { createModelObject, disposeModelObject, GeometryCache } from './render/scene';
 import { isClear, markOverlay, TransparentPass } from './render/transparency';
+import { ViewCube } from './view-cube';
 
 export type Mode = 'default' | 'harlequin' | 'bfc';
 
@@ -31,11 +32,19 @@ export interface ViewState {
     origin: boolean;
     /** Thickness of the axes at the origin in CSS pixels, or 'auto' to follow the zoom. */
     originWidth: number | 'auto';
+    /** Arrowheads at the ends of the axes. */
+    originArrows: boolean;
+    /** The names +X, −Y and +Z at the ends of the axes. */
+    originLabels: boolean;
     /** Edge lines in the colours LDConfig.ldr gives them, instead of black. */
     coloredLines: boolean;
+    /** A cube in the corner that turns the camera, with a button that resets it. */
+    viewCube: boolean;
 }
 
 export interface ViewerOptions {
+    /** What differs from the usual view at the start and after reset(). */
+    view?: Partial<ViewState>;
     background?: THREE.ColorRepresentation;
     /** LDraw colour code of the main model. */
     color?: number;
@@ -104,10 +113,11 @@ export interface ViewerEvents {
 }
 
 const INITIAL: ViewState = {
-    mode: 'default', shuffle: 0, photo: false, refine: true, clearer: true, haze: 0.12, studLogos: false, texmapFallback: false, origin: false, originWidth: 'auto', coloredLines: false,
+    mode: 'default', shuffle: 0, photo: false, refine: true, clearer: true, haze: 0.12, studLogos: false, texmapFallback: false, origin: false, originWidth: 'auto', originArrows: true, originLabels: true, coloredLines: false,
+    viewCube: false,
 };
 /** Changing these leaves the model as it is. */
-const REDRAW_ONLY = ['origin', 'originWidth', 'refine', 'haze'];
+const REDRAW_ONLY = ['origin', 'originWidth', 'originArrows', 'originLabels', 'refine', 'haze', 'viewCube'];
 
 /**
  * How much of a part's own colour each light shows. In normal mode they add up to at most 1 on any
@@ -168,7 +178,9 @@ export class LDrawViewer extends EventTarget {
     private readonly ambient = new THREE.HemisphereLight(0xFFFFFF, 0xFFFFFF);
     private readonly color: number;
 
-    private view: ViewState = { ...INITIAL };
+    private readonly initial: ViewState;
+    private view: ViewState;
+    private cube: ViewCube | null = null;
     private library: Library | null = null;
     /** Kept while the same model is shown, so changing the view is quick. */
     private flattened: PartCache = new Map();
@@ -211,6 +223,8 @@ export class LDrawViewer extends EventTarget {
     constructor(canvas: HTMLCanvasElement, options: ViewerOptions = {}) {
         super();
         this.color = options.color ?? 16;
+        this.initial = { ...INITIAL, ...options.view };
+        this.view = this.initial;
         this.container = canvas.parentElement ?? canvas;
         this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
         this.pass = new TransparentPass(this.renderer);
@@ -239,12 +253,27 @@ export class LDrawViewer extends EventTarget {
         this.scene.add(this.stage, this.camera, this.ambient, this.sun, this.passLight);
 
         this.controls = new OrbitControls(this.camera, canvas);
-        this.controls.addEventListener('change', () => {
-            this.requestRender();
+        this.controls.zoomToCursor = true;
+        this.controls.addEventListener('start', () => this.cube?.stop());
+        const cameraMoved = () => {
             const camera = this.getCamera();
             options.onCameraChange?.(camera);
             this.emit('camerachange', { camera });
+        };
+        this.controls.addEventListener('change', () => {
+            this.requestRender();
+            cameraMoved();
         });
+        if (this.container !== canvas) {
+            this.cube = new ViewCube(this.container, {
+                get: () => this.getCamera(),
+                set: (camera) => {
+                    this.moveCamera(camera);
+                    cameraMoved();
+                },
+                home: () => this.homeCamera(),
+            });
+        }
         this.resizeObserver = new ResizeObserver(() => {
             this.resize();
             this.drawPending(); // The canvas is blank now, and would be shown like that until the next frame
@@ -405,6 +434,7 @@ export class LDrawViewer extends EventTarget {
         this.view = { ...this.view, ...change };
         if (this.model && Object.keys(change).every((key) => REDRAW_ONLY.includes(key))) {
             this.axes.visible = this.view.origin;
+            this.showCube();
             this.requestRender();
         } else {
             await this.rebuild();
@@ -417,7 +447,8 @@ export class LDrawViewer extends EventTarget {
     /** Back to the default mode, toggles and camera. */
     async reset(): Promise<void> {
         this.fitted = false;
-        await this.update(INITIAL);
+        this.cube?.stop();
+        await this.update(this.initial);
     }
 
     getCamera(): CameraView {
@@ -429,7 +460,12 @@ export class LDrawViewer extends EventTarget {
         };
     }
 
-    setCamera({ direction, target, zoom }: CameraView): void {
+    setCamera(view: CameraView): void {
+        this.cube?.stop();
+        this.moveCamera(view);
+    }
+
+    private moveCamera({ direction, target, zoom }: CameraView): void {
         const { camera, controls } = this;
         const distance = camera.position.distanceTo(controls.target);
         controls.target.set(...target);
@@ -442,8 +478,25 @@ export class LDrawViewer extends EventTarget {
 
     /** Show the whole model from the default side. */
     fitCamera(): void {
+        this.cube?.stop();
         this.fitted = false;
         this.resize();
+    }
+
+    /** Where fitCamera() would put the camera. */
+    private homeCamera(): CameraView {
+        const now = this.getCamera();
+        this.fitted = false;
+        this.resize();
+        const home = this.getCamera();
+        this.moveCamera(now);
+        return home;
+    }
+
+    private showCube(): void {
+        if (this.cube) {
+            this.cube.visible = this.view.viewCube && this.model !== null;
+        }
     }
 
     dispose(): void {
@@ -454,6 +507,7 @@ export class LDrawViewer extends EventTarget {
         this.stopRefining();
         this.resizeObserver.disconnect();
         this.controls.dispose();
+        this.cube?.dispose();
         this.clearModel();
         this.paint.certified.dispose();
         this.paint.other.dispose();
@@ -502,6 +556,7 @@ export class LDrawViewer extends EventTarget {
         this.axes.visible = origin;
         this.axes.scale.setScalar(this.radius / 2);
         this.resize();
+        this.showCube();
         if (this.frame !== 0) {
             this.renderer.compile(this.scene, this.camera); // Starts on all shaders at once
             this.drawPending();
@@ -764,8 +819,9 @@ export class LDrawViewer extends EventTarget {
             this.assembleHighlight();
         }
         this.overlay.traverse(markOverlay); // Whatever was added since
-        const { originWidth } = this.view;
-        this.axes.fit(originWidth === 'auto' ? axisWidth(this.camera.zoom) : originWidth, this.camera.zoom);
+        const { originWidth, originArrows, originLabels } = this.view;
+        this.axes.fit(originWidth === 'auto' ? axisWidth(this.camera.zoom) : originWidth, this.camera.zoom, { arrows: originArrows, labels: originLabels });
+        this.cube?.draw();
         this.materials?.scaleLines(this.camera.zoom, this.renderer.getPixelRatio());
         const { photo, refine, haze } = this.view;
         if (this.materials) {
