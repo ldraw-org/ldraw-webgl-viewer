@@ -42,6 +42,7 @@ while a model is shown, so changing the view only rebuilds the list of instances
 
 Transparent surfaces are sorted per pixel (`src/render/transparency.ts`), so they never swap places while turning. That
 takes a few extra passes over the transparent parts only; models without them are drawn in one go.
+Nothing inside a transparent part is culled, as in LDView, so a print also shows from behind.
 In photo mode they filter the light behind them, like clear plastic with crisp reflections and a little haze (`update({ haze: 0.12 })`); `update({ clearer: false })` covers it with their colour
 instead, as normal mode does.
 

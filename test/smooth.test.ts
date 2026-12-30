@@ -4,7 +4,7 @@ import { smoothNormals } from '../src/ldraw/smooth';
 
 const COLOR = { code: 16, edge: false };
 const faces = (positions: number[], code = 16) => ({
-    fine: false, color: { code, edge: false }, certified: true, texmap: null, positions, texturePositions: [],
+    fine: false, color: { code, edge: false }, certified: true, seeThrough: false, texmap: null, positions, texturePositions: [],
 });
 const line = (...positions: number[]) => [{ color: COLOR, fine: false, positions, controls: [] }];
 

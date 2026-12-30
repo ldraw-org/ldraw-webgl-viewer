@@ -106,8 +106,9 @@ export function createModelObject(
             const instance = new THREE.InstancedBufferAttribute(array, 16);
             const parent = flip ? mirrored : model;
 
+            const seeThrough = materials.isTransparent(color);
             for (const { faces, geometry } of surfaces) {
-                for (const material of surfaceMaterials(faces, finalColor(faces.color, color), materials, options)) {
+                for (const material of surfaceMaterials(faces, finalColor(faces.color, color), seeThrough, materials, options)) {
                     const mesh = new THREE.InstancedMesh(geometry, material, 0);
                     mesh.instanceMatrix = instance;
                     mesh.count = instances.length;
@@ -159,7 +160,7 @@ export function disposeModelObject(model: THREE.Object3D): void {
     });
 }
 
-function surfaceMaterials(faces: Faces, color: ColorRef, materials: Materials, { bfc, shading, textureUrl, clearer, paint }: SceneOptions) {
+function surfaceMaterials(faces: Faces, color: ColorRef, seeThrough: boolean, materials: Materials, { bfc, shading, textureUrl, clearer, paint }: SceneOptions) {
     if (paint) {
         return [faces.certified ? paint.certified : paint.other];
     }
@@ -170,7 +171,10 @@ function surfaceMaterials(faces: Faces, color: ColorRef, materials: Materials, {
     }
     const url = faces.texmap && textureUrl(faces.texmap.file);
     const texture = faces.texmap && url ? { texmap: faces.texmap, url } : null;
-    return [materials.surface(color, shading, faces.certified ? THREE.FrontSide : THREE.DoubleSide, texture, clearer)];
+    // Light loses its colour once for each wall in photo mode, so there only the print shows its back
+    const bothSides = (faces.seeThrough || seeThrough) && !(shading === 'photo' && materials.isTransparent(color));
+    const oneSided = faces.certified && !bothSides;
+    return [materials.surface(color, shading, oneSided ? THREE.FrontSide : THREE.DoubleSide, texture, clearer)];
 }
 
 function surfaceGeometry({ positions, texturePositions }: Faces, { normals, index, vertices }: Smoothed): THREE.BufferGeometry {

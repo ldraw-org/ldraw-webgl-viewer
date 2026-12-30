@@ -9,7 +9,14 @@ interface Common {
     only?: 'texture' | 'fallback';
 }
 
-export interface Reference extends Common { type: 1; matrix: Mat; file: string; invert: boolean }
+export interface Reference extends Common {
+    type: 1;
+    matrix: Mat;
+    file: string;
+    invert: boolean;
+    /** BFC: what is in the file may be culled, if the file agrees. */
+    clip: boolean;
+}
 export interface Line extends Common { type: 2; points: [Vec3, Vec3] }
 export interface Polygon extends Common {
     type: 3 | 4;
@@ -99,7 +106,7 @@ export function parseLDraw(text: string, name: string): ParsedText {
             }
         }
         if (type === 1) {
-            target.commands.push({ ...common, type, matrix: n, file: words.slice(14).join(' '), invert: invertNext });
+            target.commands.push({ ...common, type, matrix: n, file: words.slice(14).join(' '), invert: invertNext, clip });
         } else {
             const points: Vec3[] = [];
             for (let i = 0; i < count; i += 3) {

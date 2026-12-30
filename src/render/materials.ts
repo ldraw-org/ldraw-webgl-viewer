@@ -30,6 +30,7 @@ export class Materials {
                 transparent: opacity < 1,
                 opacity,
                 depthWrite: opacity === 1,
+                forceSinglePass: true, // No need to draw the backs first: transparency.ts sorts every pixel
                 // Leave room for the edge lines
                 polygonOffset: true,
                 polygonOffsetFactor: 1,
@@ -62,6 +63,10 @@ export class Materials {
             }
             return material;
         });
+    }
+
+    isTransparent({ code, edge }: ColorRef): boolean {
+        return !edge && lookupColor(this.colors, code).alpha < 255;
     }
 
     /** One of the fixed colours of the BFC view. */

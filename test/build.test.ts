@@ -57,6 +57,23 @@ describe('buildModel', () => {
         expect(batch.geometry.faces[0].certified).toBe(false);
     });
 
+    it('does not cull a subfile after NOCLIP', async () => {
+        const [batch] = await build('a.dat', {
+            'a.dat': '0 BFC CERTIFY CCW\n0 BFC NOCLIP\n1 4 0 0 0 1 0 0 0 1 0 0 0 1 b.dat\n0 BFC CLIP\n1 1 0 0 0 1 0 0 0 1 0 0 0 1 b.dat',
+            'b.dat': `0 BFC CERTIFY CCW\n${TRIANGLE}`,
+        });
+        expect(batch.geometry.faces).toMatchObject([{ color: { code: 4 }, certified: false }, { color: { code: 1 }, certified: true }]);
+    });
+
+    it('knows what is inside something transparent', async () => {
+        const [batch] = await build('a.dat', {
+            'a.dat': '0 BFC CERTIFY CCW\n1 47 0 0 0 1 0 0 0 1 0 0 0 1 b.dat\n1 4 0 0 0 1 0 0 0 1 0 0 0 1 b.dat',
+            'b.dat': '0 BFC CERTIFY CCW\n1 0 0 0 0 1 0 0 0 1 0 0 0 1 c.dat',
+            'c.dat': `0 BFC CERTIFY CCW\n${TRIANGLE}`,
+        }, { isTransparent: (code) => code === 47 });
+        expect(batch.geometry.faces).toMatchObject([{ seeThrough: true, certified: true }, { seeThrough: false, certified: true }]);
+    });
+
     it('passes a texmap down to subfiles, or shows the fallback', async () => {
         const files = {
             'a.dat': '0 !TEXMAP START PLANAR 0 0 0 10 0 0 0 0 10 t.png\n0 !: 1 16 5 0 0 1 0 0 0 1 0 0 0 1 b.dat\n'

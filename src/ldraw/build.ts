@@ -14,6 +14,8 @@ export interface Faces {
     color: ColorRef;
     /** BFC certified: wound counter-clockwise seen from outside. */
     certified: boolean;
+    /** Inside something transparent, whatever colour the part is given: visible from both sides. */
+    seeThrough: boolean;
     texmap: Texmap | null;
     /** Triangles, 9 numbers each. */
     positions: number[];
@@ -54,6 +56,8 @@ export interface BuildOptions {
     texmapFallback?: boolean;
     /** Swap in the official stud primitives with a logo (must be loaded). */
     studLogos?: boolean;
+    /** Which colours are transparent. None if left out. */
+    isTransparent?: (code: number) => boolean;
     /** Flattened parts to reuse and add to. Belongs to one library. */
     parts?: PartCache;
 }
@@ -76,6 +80,8 @@ interface Context {
     matrix: Mat;
     color: ColorRef;
     cull: boolean;
+    /** Inside something transparent. As in LDView, nothing is culled there: its inside can be seen, print included. */
+    seeThrough: boolean;
     invert: boolean;
     /** Inside a stud logo. */
     fine: boolean;
@@ -123,7 +129,8 @@ class Builder {
                 this.file(child, {
                     matrix: multiply(matrix, command.matrix),
                     color,
-                    cull: context.cull && file.certified,
+                    cull: context.cull && file.certified && command.clip,
+                    seeThrough: context.seeThrough || isSeeThrough(color, this.options),
                     invert: context.invert !== command.invert,
                     fine: context.fine || LOGO.test(normalizeName(command.file)),
                     texmap: texmap && { map: texmap.map, matrix: multiply(texmap.matrix, command.matrix) },
@@ -145,7 +152,7 @@ class Builder {
         }
 
         const certified = context.cull && file.certified && command.clip;
-        const faces = this.faces(color, certified, context.fine, texmap?.map ?? null);
+        const faces = this.faces(color, certified, context.seeThrough, context.fine, texmap?.map ?? null);
         const reverse = (determinant(matrix) < 0) !== (context.invert !== !command.ccw);
         for (const i of (points.length === 4 ? QUAD : TRIANGLE)[reverse ? 1 : 0]) {
             pushPoint(faces.positions, matrix, points[i]);
@@ -155,16 +162,16 @@ class Builder {
         }
     }
 
-    private faces(color: ColorRef, certified: boolean, fine: boolean, texmap: Texmap | null): Faces {
+    private faces(color: ColorRef, certified: boolean, seeThrough: boolean, fine: boolean, texmap: Texmap | null): Faces {
         const textureKey = texmap ? texmapKey(texmap) : '';
         let buckets = this.faceBuckets.get(textureKey);
         if (!buckets) {
             this.faceBuckets.set(textureKey, buckets = new Map());
         }
-        const key = colorKey(color) * 4 + Number(certified) * 2 + Number(fine);
+        const key = colorKey(color) * 8 + Number(seeThrough) * 4 + Number(certified) * 2 + Number(fine);
         let faces = buckets.get(key);
         if (!faces) {
-            buckets.set(key, faces = { fine, color, certified, texmap, positions: [], texturePositions: [] });
+            buckets.set(key, faces = { fine, color, certified, seeThrough, texmap, positions: [], texturePositions: [] });
             this.geometry.faces.push(faces);
         }
         return faces;
@@ -208,6 +215,8 @@ function isShown(command: Command, options: BuildOptions): boolean {
     return command.only !== (options.texmapFallback ? 'texture' : 'fallback');
 }
 
+const isSeeThrough = ({ code, edge }: ColorRef, { isTransparent }: BuildOptions) => !edge && (isTransparent?.(code) ?? false);
+
 function findFile(library: Library, name: string, options: BuildOptions): LDrawFile | undefined {
     const logo = options.studLogos ? STUD_LOGOS[normalizeName(name)] : undefined;
     return (logo && library.get(logo)) || library.get(name);
@@ -226,7 +235,7 @@ export function buildModel(library: Library, main: string, options: BuildOptions
         return [];
     }
     const rootColor: ColorRef = { code: options.color ?? 16, edge: false };
-    const context: Context = { matrix: IDENTITY, color: MAIN_COLOR, cull: true, invert: false, fine: false, texmap: null };
+    const context: Context = { matrix: IDENTITY, color: MAIN_COLOR, cull: true, seeThrough: false, invert: false, fine: false, texmap: null };
     const batches = new Map<string, Batch>();
     const parts: PartCache = options.parts ?? new Map();
     const variant = `${options.texmapFallback ?? false}|${options.studLogos ?? false}`;
@@ -284,7 +293,7 @@ export function buildModel(library: Library, main: string, options: BuildOptions
             if (recolor && shared) {
                 common = own;
             }
-            const here = { ...context, matrix, color: own, invert };
+            const here = { ...context, matrix, color: own, invert, seeThrough: isSeeThrough(color, options) };
             const id = reference?.child && isPart(command.type === 1 ? command.file : '') ? ++lastId : 0;
             if (command.type !== 1 || textured || !reference?.child) {
                 loose.command(file, command, here, path, recolor);
