@@ -28,17 +28,17 @@ const TURN_TIME = 200, DRAG_START = 4, DRAG_SPEED = 0.02;
 
 // In a shadow root, so that the styles of the page do not reach it. The box itself they do reach, unless it says !important
 const STYLE = `
-:host { all: initial !important; position: absolute !important; top: 8px !important; right: 8px !important; width: 80px !important; height: 80px !important; color-scheme: light !important; user-select: none !important; -webkit-user-select: none !important; }
+:host { all: initial !important; position: absolute !important; top: 4px !important; right: 8px !important; width: 88px !important; height: 84px !important; color-scheme: light !important; user-select: none !important; -webkit-user-select: none !important; }
 :host([hidden]) { display: none !important; }
 button { box-sizing: border-box; margin: 0; padding: 0; font: 600 10px/1 system-ui, sans-serif; color: #374151; cursor: pointer; }
 button:hover { background: #dbeafe; color: #1e3a8a; }
 button:focus-visible { outline: 2px solid #2563eb; outline-offset: -2px; }
-.space { position: absolute; left: 6px; top: 6px; width: 74px; height: 74px; display: grid; place-items: center; cursor: grab; touch-action: none; }
+.space { position: absolute; left: 14px; top: 10px; width: 74px; height: 74px; display: grid; place-items: center; cursor: grab; touch-action: none; }
 .space:active { cursor: grabbing; }
 .cube { position: relative; width: 42px; height: 42px; transform-style: preserve-3d; }
 .cube button { position: absolute; inset: 0; border: 1px solid #9ca3af; background: #f9fafb; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
 .cube button:hover { background: #dbeafe; }
-/* As grey as the edges of the cube */
+/* As grey as the edges of the cube, and at least 8 pixels from it however it is turned */
 .home { position: absolute; left: 0; top: 0; width: 24px; height: 24px; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; color: #9ca3af; }
 svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }`;
 const HOUSE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8 8 2.5 14.5 8M3.5 6.5v7h3.3v-4h2.4v4h3.3v-7"/></svg>';
