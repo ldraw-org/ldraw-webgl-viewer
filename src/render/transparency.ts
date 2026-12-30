@@ -25,7 +25,9 @@ export interface LayerUniforms {
     haze: { value: number };
     /** For clear(): distance from the middle of the model to the lights it mirrors. */
     lampDistance: { value: number };
-    /** And how bright they are. */
+    /** How far they are turned around the model, in radians. */
+    lampAngle: { value: number };
+    /** And how much they lighten a surface that faces the camera, 0 to 1. Slanted ones get up to twice as much. */
     lampStrength: { value: number };
 }
 
@@ -36,7 +38,8 @@ export const layerUniforms = (): LayerUniforms => ({
     adding: { value: false },
     haze: { value: 0 },
     lampDistance: { value: 1 },
-    lampStrength: { value: 5 },
+    lampAngle: { value: 0 },
+    lampStrength: { value: 0.16 },
 });
 
 const LAYER_TEST = /* glsl */`
@@ -78,8 +81,8 @@ export function clear(material: THREE.MeshPhysicalMaterial, uniforms: LayerUnifo
     const before = material.onBeforeCompile, key = material.customProgramCacheKey();
     material.onBeforeCompile = (shader, renderer) => {
         before.call(material, shader, renderer);
-        const { adding, haze, lampDistance, lampStrength } = uniforms;
-        Object.assign(shader.uniforms, { adding, haze, lampDistance, lampStrength });
+        const { adding, haze, lampDistance, lampAngle, lampStrength } = uniforms;
+        Object.assign(shader.uniforms, { adding, haze, lampDistance, lampAngle, lampStrength });
         shader.fragmentShader = CLEAR_UNIFORMS + LAMPS + shader.fragmentShader.replace('#include <colorspace_fragment>', CLEAR);
     };
     material.customProgramCacheKey = () => `${key}|clear`;
@@ -87,11 +90,12 @@ export function clear(material: THREE.MeshPhysicalMaterial, uniforms: LayerUnifo
 
 export const isClear = (material: THREE.Material): material is THREE.MeshPhysicalMaterial => material.userData.clear === true;
 
-const CLEAR_UNIFORMS = 'uniform bool adding;\nuniform float haze;\nuniform float lampDistance;\nuniform float lampStrength;\n';
+const CLEAR_UNIFORMS = 'uniform bool adding;\nuniform float haze;\nuniform float lampDistance;\nuniform float lampAngle;\nuniform float lampStrength;\n';
 
 /**
  * Tall lamps in a circle around the model, as mirrored by a surface. A flat pane mirrors a single direction of a
  * room far away, which is one even tone. These are so close that their edges run across it, and move when it turns.
+ * Few and faint: more of them look like stripes on the part, and brighter ones hide its shape.
  */
 const LAMPS = /* glsl */`
 float lamps(vec3 viewPosition, vec3 viewNormal) {
@@ -101,12 +105,11 @@ float lamps(vec3 viewPosition, vec3 viewNormal) {
     // Where the ray leaves the circle
     float a = max(dot(ray.xz, ray.xz), 1e-3), b = dot(from.xz, ray.xz), c = min(dot(from.xz, from.xz) - 1.0, 0.0);
     vec3 hit = from + ray * (sqrt(b * b - a * c) - b) / a;
-    float wave = cos(11.0 * atan(hit.z, hit.x) + 4.0 * clamp(hit.y, -4.0, 4.0)); // Leaning, or it looks like a frame
-    float blur = max(fwidth(wave), 0.02);
+    float wave = cos(5.0 * (atan(hit.z, hit.x) + lampAngle) + 2.0 * clamp(hit.y, -4.0, 4.0)); // Leaning, or it looks like a frame
+    float blur = max(fwidth(wave), 0.06);
     // Tubes and studs would get a stripe for every lamp
     float calm = 1.0 - 0.8 * smoothstep(0.05, 0.3, blur);
-    // One wide and one narrow, like a window with a bar
-    return calm * smoothstep(0.35 - blur, 0.35 + blur, wave) * (1.0 - 0.8 * smoothstep(0.62 - blur, 0.62 + blur, wave) * smoothstep(0.78 + blur, 0.78 - blur, wave));
+    return calm * smoothstep(0.6 - blur, 0.6 + blur, wave);
 }
 `;
 
@@ -116,9 +119,10 @@ float cover = mix(haze, 1.0, clamp((diffuseColor.a - opacity) / max(1.0 - opacit
 float facing = max(abs(normal.z), 1e-3);
 if (adding) {
     float mirrored = 0.04 + 0.96 * pow(1.0 - facing, 5.0);
-    vec3 shine = vec3(lampStrength * mirrored * lamps(-vViewPosition, normal)) + 0.4 * totalSpecular + totalEmissiveRadiance + 0.03 * totalDiffuse;
+    vec3 shine = 0.4 * totalSpecular + totalEmissiveRadiance + 0.03 * totalDiffuse;
     // Added to sRGB values, where the exact 1 / 2.4 would make faint reflections much too bright
-    gl_FragColor = vec4(mix(pow(shine, vec3(1.0 / 1.5)), sRGBTransferOETF(vec4(outgoingLight, 1.0)).rgb, cover), 1.0);
+    vec3 added = min(pow(shine, vec3(1.0 / 1.5)), 0.35) + lampStrength * (1.0 + min(2.0 * mirrored, 1.0)) * lamps(-vViewPosition, normal);
+    gl_FragColor = vec4(mix(added, sRGBTransferOETF(vec4(outgoingLight, 1.0)).rgb, cover), 1.0);
 } else {
     // The more slanted, the longer the way through the wall, and the more is reflected: that outlines the part
     vec3 wall = mix(diffuse, vec3(1.0), 0.3) * 0.96;

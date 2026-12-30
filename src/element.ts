@@ -7,9 +7,9 @@ import { fetchSource } from './sources';
 import { LDrawViewer, type Mode, type ModelSource, type Parts, type ViewerEvents, type ViewState } from './viewer';
 
 const SOURCE = ['src', 'main', 'library', 'ldconfig'];
-const TOGGLES: Record<string, 'photo' | 'studLogos' | 'origin' | 'coloredLines' | 'texmapFallback' | 'viewCube'> = {
+const TOGGLES: Record<string, 'photo' | 'studLogos' | 'origin' | 'coloredLines' | 'texmapFallback' | 'viewCube' | 'lightDial'> = {
     'photo': 'photo', 'stud-logos': 'studLogos', 'origin': 'origin', 'colored-lines': 'coloredLines', 'texture-fallback': 'texmapFallback',
-    'view-cube': 'viewCube',
+    'view-cube': 'viewCube', 'light-dial': 'lightDial',
 };
 /** These are on without the attribute. */
 const SWITCHES: Record<string, 'originArrows' | 'originLabels'> = { 'no-origin-arrows': 'originArrows', 'no-origin-labels': 'originLabels' };
@@ -76,7 +76,7 @@ export class LDrawViewerElement extends HTMLElement {
         try {
             this.current = new LDrawViewer(root.querySelector('canvas')!, {
                 background: this.getAttribute('background') ?? undefined,
-                view: { viewCube: this.hasAttribute('view-cube') }, // Stays after reset()
+                view: { viewCube: this.hasAttribute('view-cube'), lightDial: this.hasAttribute('light-dial') }, // Stay after reset()
             });
         } catch (error) {
             root.innerHTML = '<slot></slot>'; // What the page has between the tags

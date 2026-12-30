@@ -13,6 +13,7 @@ import { PASSES, passLights, Refiner, type PassLight } from './render/refine';
 import { Rounding } from './render/rounding';
 import { createModelObject, disposeModelObject, GeometryCache } from './render/scene';
 import { isClear, markOverlay, TransparentPass } from './render/transparency';
+import { LightDial } from './light-dial';
 import { ViewCube } from './view-cube';
 
 export type Mode = 'default' | 'harlequin' | 'bfc';
@@ -28,6 +29,8 @@ export interface ViewState {
     clearer: boolean;
     /** How much each of their walls covers what is behind it, 0 to 1. */
     haze: number;
+    /** How far the light in photo mode, and what is reflected, is turned around the model: in degrees, counterclockwise from above. */
+    lightAngle: number;
     studLogos: boolean;
     texmapFallback: boolean;
     origin: boolean;
@@ -43,6 +46,8 @@ export interface ViewState {
     coloredLines: boolean;
     /** A cube in the corner that turns the camera, with a button that resets it. */
     viewCube: boolean;
+    /** In photo mode, a ring at the bottom with a sun to drag, which changes lightAngle. */
+    lightDial: boolean;
 }
 
 export interface ViewerOptions {
@@ -116,11 +121,11 @@ export interface ViewerEvents {
 }
 
 const INITIAL: ViewState = {
-    mode: 'default', shuffle: 0, photo: false, refine: true, clearer: true, haze: 0.12, studLogos: false, texmapFallback: false, origin: false, originWidth: 'auto', originArrows: true, originLabels: true, coloredLines: false,
-    viewCube: false, mainColor: null,
+    mode: 'default', shuffle: 0, photo: false, refine: true, clearer: true, haze: 0.12, lightAngle: 0, studLogos: false, texmapFallback: false, origin: false, originWidth: 'auto', originArrows: true, originLabels: true, coloredLines: false,
+    viewCube: false, lightDial: false, mainColor: null,
 };
 /** Changing these leaves the model as it is. */
-const REDRAW_ONLY = ['origin', 'originWidth', 'originArrows', 'originLabels', 'refine', 'haze', 'viewCube'];
+const REDRAW_ONLY = ['origin', 'originWidth', 'originArrows', 'originLabels', 'refine', 'haze', 'lightAngle', 'viewCube', 'lightDial'];
 
 /**
  * How much of a part's own colour each light shows. In normal mode they add up to at most 1 on any
@@ -144,7 +149,7 @@ const LIGHT: Light = { sky: 0.62, ground: 0.45, front: 0.38, above: 0 };
  */
 const PHOTO_LIGHT: Light = { sky: 0.17, ground: 0.32, front: 0.17, above: 0.9 };
 const ROOM = 0.18;
-/** High up on the left in the default view, so that the shadows fall to the right. */
+/** High up on the left in the default view, so that the shadows fall to the right. ViewState.lightAngle turns it. */
 const SUN = [-0.35, 1.3, 0.45] as const;
 /** How far the pointer may move in a click, in CSS pixels. */
 const CLICK = 5;
@@ -204,6 +209,7 @@ export class LDrawViewer extends EventTarget {
     private readonly initial: ViewState;
     private view: ViewState;
     private cube: ViewCube | null = null;
+    private dial: LightDial | null = null;
     private library: Library | null = null;
     /** Kept while the same model is shown, so changing the view is quick. */
     private flattened: PartCache = new Map();
@@ -265,7 +271,7 @@ export class LDrawViewer extends EventTarget {
         this.stage.add(this.axes, this.overlay);
         for (const light of [this.sun, this.passLight]) {
             light.castShadow = true;
-            // Neither the sun nor the model moves, so the shadows only change with the model
+            // The model does not move, so the shadows only change with the model and the angle of the light
             light.shadow.autoUpdate = false;
         }
         this.passLight.visible = false;
@@ -297,6 +303,11 @@ export class LDrawViewer extends EventTarget {
                 },
                 home: () => this.homeCamera(),
                 turned: () => this.turned,
+            });
+            this.dial = new LightDial(this.container, THREE.MathUtils.radToDeg(Math.atan2(SUN[0], SUN[2])), {
+                get: () => this.view.lightAngle,
+                set: (lightAngle) => void this.update({ lightAngle }),
+                direction: () => this.getCamera().direction,
             });
         }
         this.resizeObserver = new ResizeObserver(() => {
@@ -465,7 +476,10 @@ export class LDrawViewer extends EventTarget {
         this.view = { ...this.view, ...change };
         if (this.model && Object.keys(change).every((key) => REDRAW_ONLY.includes(key))) {
             this.axes.visible = this.view.origin;
-            this.showCube();
+            this.showControls();
+            if (change.lightAngle !== undefined && this.view.photo) {
+                this.aimLight();
+            }
             this.requestRender();
         } else {
             await this.rebuild();
@@ -524,9 +538,12 @@ export class LDrawViewer extends EventTarget {
         return home;
     }
 
-    private showCube(): void {
+    private showControls(): void {
         if (this.cube) {
             this.cube.visible = this.view.viewCube && this.model !== null;
+        }
+        if (this.dial) {
+            this.dial.visible = this.view.lightDial && this.view.photo && this.model !== null;
         }
     }
 
@@ -539,6 +556,7 @@ export class LDrawViewer extends EventTarget {
         this.resizeObserver.disconnect();
         this.controls.dispose();
         this.cube?.dispose();
+        this.dial?.dispose();
         this.clearModel();
         this.paint.certified.dispose();
         this.paint.other.dispose();
@@ -590,7 +608,7 @@ export class LDrawViewer extends EventTarget {
         this.axes.visible = origin;
         this.axes.scale.setScalar(this.radius / 2);
         this.resize();
-        this.showCube();
+        this.showControls();
         if (this.frame !== 0) {
             this.renderer.compile(this.scene, this.camera); // Starts on all shaders at once
             this.drawPending();
@@ -736,6 +754,7 @@ export class LDrawViewer extends EventTarget {
                     if (isMetal(shiny) || isClear(shiny)) {
                         shiny.envMap = this.environment;
                         shiny.envMapIntensity = 0.8;
+                        shiny.envMapRotation = this.scene.environmentRotation; // The same one, so it follows aimLight()
                     }
                 }
             });
@@ -750,16 +769,28 @@ export class LDrawViewer extends EventTarget {
         headlight.intensity = Math.PI * front;
         sun.intensity = Math.PI * above;
         sun.visible = photo;
-        sun.position.set(...SUN).setLength(2 * radius);
         this.setShadow(sun.shadow, shadowSize(radius));
         this.setShadow(this.passLight.shadow, 2048); // Enough, as every pass has its pixels elsewhere
         // About one LDraw unit, or the edges of all these shadows show as steps close up
         this.passLight.shadow.radius = THREE.MathUtils.clamp(2048 / (2 * radius), SHADOW_BLUR, 20);
-        sun.shadow.needsUpdate = photo;
-        this.passLights = photo ? passLights(new THREE.Vector3(...SUN), PHOTO_LIGHT) : [];
-        if (!photo) {
+        if (photo) {
+            this.aimLight();
+        } else {
             this.refiner.free();
             this.rounding.free();
+        }
+    }
+
+    /** Turn the sun and what is reflected to where lightAngle says. */
+    private aimLight(): void {
+        const angle = THREE.MathUtils.degToRad(this.view.lightAngle);
+        const { sun, scene, materials } = this;
+        sun.position.set(...SUN).applyAxisAngle(THREE.Object3D.DEFAULT_UP, angle).setLength(2 * this.radius);
+        sun.shadow.needsUpdate = true;
+        this.passLights = passLights(sun.position, PHOTO_LIGHT);
+        scene.environmentRotation.y = angle;
+        if (materials) {
+            materials.layers.lampAngle.value = angle;
         }
     }
 
@@ -856,6 +887,7 @@ export class LDrawViewer extends EventTarget {
         const { originWidth, originArrows, originLabels } = this.view;
         this.axes.fit(originWidth === 'auto' ? axisWidth(this.camera.zoom) : originWidth, this.camera.zoom, { arrows: originArrows, labels: originLabels });
         this.cube?.draw();
+        this.dial?.draw();
         this.materials?.scaleLines(this.camera.zoom, this.renderer.getPixelRatio());
         const { photo, refine, haze } = this.view;
         if (this.materials) {

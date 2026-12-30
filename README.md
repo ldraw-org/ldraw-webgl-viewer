@@ -77,6 +77,7 @@ Without a bundler, `<script type="module" src="standalone.js">` does the same; t
 | `mode` | `harlequin` or `bfc` |
 | `photo` `stud-logos` `origin` `colored-lines` `texture-fallback` | On when present |
 | `view-cube` | A cube in the top right corner: click a side to look from there, or drag it. The house on it resets the camera |
+| `light-dial` | In photo mode, a ring at the bottom with a sun on it: drag the sun to turn the light |
 | `no-origin-arrows` `no-origin-labels` | Leave out the arrowheads or the names of the axes that `origin` shows |
 | `main-color` | LDraw colour code for what has the main colour, 16 |
 | `background` | A CSS colour |
@@ -138,7 +139,7 @@ viewer.dispose();
 ```
 
 `new LDrawViewer(canvas, { view: { viewCube: true, originLabels: false } })` starts with other settings than usual, and `reset()` goes back to
-them. `update()` takes the same ones. The cube is placed in the element around the canvas, which gets `position: relative` if it has no position.
+them. `update()` takes the same ones. The cube and the light dial are placed in the element around the canvas, which gets `position: relative` if it has no position.
 
 `textSource()` takes text you already have, `payloadSource()` the JSON, and `libraryFiles()` finds files in library folders.
 
@@ -167,6 +168,8 @@ of stud logos do so sooner, and go away while the logo is too small to read. The
 get thicker when zooming in, from 1.5 to 6 pixels; `update({ originWidth: 3 })` fixes them at 3, `'auto'` goes back.
 They point to +X, −Y and +Z, as in the LDraw specification, where −Y is up.
 `update({ originArrows: false, originLabels: false })` leaves plain lines.
+
+`update({ lightAngle: 90 })` turns the light of photo mode a quarter around the model, counterclockwise from above, with its shadows and what shiny and clear parts reflect. 0 is where it starts.
 
 The mouse wheel zooms towards the pointer.
 
