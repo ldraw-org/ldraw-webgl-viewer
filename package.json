@@ -4,7 +4,6 @@
   "private": true,
   "description": "Shows LDraw parts and models on a web page",
   "license": "CC0",
-  "prepare": "npm run build"
   "repository": { "type": "git", "url": "git+https://github.com/ldraw-org/ldraw-webgl-viewer.git" },
   "homepage": "https://github.com/ldraw-org/ldraw-webgl-viewer#readme",
   "bugs": "https://github.com/ldraw-org/ldraw-webgl-viewer/issues",
@@ -24,6 +23,7 @@
     "example": "vite example",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "prepare": "npm run build",
     "build": "vite build && vite build --mode standalone && vite build --mode compat && tsc -p tsconfig.build.json && node scripts/types.mjs"
   },
   "dependencies": { "@types/three": "^0.188.0", "three": "^0.188.0" },
