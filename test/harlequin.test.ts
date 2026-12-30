@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildModel } from '../src/ldraw/build';
-import { findNeighbours, findPieces, harlequinColors, pickColors, randomFrom } from '../src/ldraw/harlequin';
+import { ALIKE, findNeighbours, findPieces, harlequinColors, pickColors, randomFrom } from '../src/ldraw/harlequin';
 import { Library } from '../src/ldraw/library';
 import { payloadSource } from '../src/payload';
 
@@ -68,6 +68,17 @@ describe('harlequin', () => {
         const faces = buildModel(library, 'a.ldr', { harlequin: 1 }).find(({ name }) => name === 'a.ldr')!.geometry.faces;
         expect(faces.map(({ positions }) => positions.length / 9)).toEqual([4, 4]);
         expect(faces[0].color.code).not.toBe(faces[1].color.code);
+    });
+
+    it('keeps similar colours apart too', async () => {
+        const { library, file } = await load('a.ldr', { 'a.ldr': wall(12), 'box.dat': BOX });
+        const neighbours = findNeighbours(library, file, findPieces(library, 'a.ldr', file), false);
+        for (let seed = 0; seed < 20; seed++) {
+            const colors = harlequinColors(library, 'a.ldr', file, seed);
+            neighbours.forEach((near, index) => near.forEach((_, other) => {
+                expect(ALIKE.some((pair) => pair.includes(colors[index]) && pair.includes(colors[other]) && colors[index] !== colors[other])).toBe(false);
+            }));
+        }
     });
 
     it('repeats a colour where it matters least when there are too few', () => {

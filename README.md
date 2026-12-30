@@ -146,7 +146,7 @@ Copy `dist/package/ldraw-viewer.compat.js` to `public/assets/`, and make it the 
 
 ## Views
 
-Harlequin mode gives every line of a part, or every part in a model and its submodels, a colour (loose surfaces in a submodel, as of a bent hose, share one), different from what it touches as far as 19 colours allow
+Harlequin mode gives every line of a part, or every part in a model and its submodels, a colour (loose surfaces in a submodel, as of a bent hose, share one), different from what it touches as far as 19 colours allow, and not similar to it if that can be helped
 (`src/ldraw/harlequin.ts`). `update({ mode: 'harlequin', shuffle: 7 })` picks others for each number; with the compat script,
 every `model.harlequin_mode()` does.
 

@@ -5,6 +5,15 @@ import type { Command, LDrawFile } from './parse';
 /** The same as in buildinginstructions.js. */
 export const HARLEQUIN_COLORS = [1, 2, 4, 5, 13, 14, 19, 22, 25, 27, 69, 71, 72, 73, 74, 77, 288, 308, 484];
 
+/** Hard to tell apart: the two pinks, bluish greys, purples and oranges. */
+export const ALIKE = [[13, 77], [71, 72], [22, 69], [25, 484]];
+const LOOKALIKE = HARLEQUIN_COLORS.map((color) => {
+    const pair = ALIKE.find((codes) => codes.includes(color));
+    return pair ? HARLEQUIN_COLORS.indexOf(pair[0] === color ? pair[1] : pair[0]) : -1;
+});
+/** So little that a similar colour is never avoided by taking the same one. */
+const SIMILAR = 1e-6;
+
 /** Harlequin recolours these, whatever their own colour, but leaves edge lines readable. */
 export const isSurface = (command: Command) => command.type !== 2 && command.type !== 5;
 
@@ -66,7 +75,7 @@ export function findPieces(library: Library, name: string, main: LDrawFile): Pie
     return pieces;
 }
 
-/** Different colours for neighbours, as far as there are enough. */
+/** Different colours for neighbours, as far as there are enough, and if possible not similar ones either. */
 export function pickColors(neighbours: Neighbours, random: () => number): number[] {
     const colors: number[] = new Array(neighbours.length).fill(-1);
     const total = neighbours.map((near) => [...near.values()].reduce((sum, weight) => sum + weight, 0));
@@ -78,6 +87,9 @@ export function pickColors(neighbours: Neighbours, random: () => number): number
             for (const [other, weight] of neighbours[index]) {
                 if (colors[other] >= 0) {
                     cost[colors[other]] += weight;
+                    if (LOOKALIKE[colors[other]] >= 0) {
+                        cost[LOOKALIKE[colors[other]]] += weight * SIMILAR;
+                    }
                 }
             }
             const least = Math.min(...cost);
