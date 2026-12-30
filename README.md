@@ -150,6 +150,7 @@ colours of `LDConfig.ldr` instead; with the compat script that is `model.toggleC
 zoomed out until its lines would cover most of it, they get thinner than a pixel (drawn as a weaker pixel). The lines
 of stud logos do so sooner, and go away while the logo is too small to read. The axes at the origin
 get thicker when zooming in, from 1.5 to 6 pixels; `update({ originWidth: 3 })` fixes them at 3, `'auto'` goes back.
+They point to +X, −Y and +Z, as in the LDraw specification, where −Y is up.
 
 ## Licence
 

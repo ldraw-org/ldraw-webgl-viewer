@@ -765,7 +765,7 @@ export class LDrawViewer extends EventTarget {
         }
         this.overlay.traverse(markOverlay); // Whatever was added since
         const { originWidth } = this.view;
-        this.axes.material.linewidth = originWidth === 'auto' ? axisWidth(this.camera.zoom) : originWidth;
+        this.axes.fit(originWidth === 'auto' ? axisWidth(this.camera.zoom) : originWidth, this.camera.zoom);
         this.materials?.scaleLines(this.camera.zoom, this.renderer.getPixelRatio());
         const { photo, refine, haze } = this.view;
         if (this.materials) {
