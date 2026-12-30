@@ -3,7 +3,8 @@
   "version": "0.0.1",
   "private": true,
   "description": "Shows LDraw parts and models on a web page",
-  "license": "MIT",
+  "license": "CC0",
+  "prepare": "npm run build"
   "repository": { "type": "git", "url": "git+https://github.com/ldraw-org/ldraw-webgl-viewer.git" },
   "homepage": "https://github.com/ldraw-org/ldraw-webgl-viewer#readme",
   "bugs": "https://github.com/ldraw-org/ldraw-webgl-viewer/issues",
