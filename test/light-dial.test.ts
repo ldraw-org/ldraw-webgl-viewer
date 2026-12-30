@@ -1,18 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { normalized, ringPoint, ringSide } from '../src/light-dial';
+import { linesAt, normalized } from '../src/light-dial';
 
-describe('light dial', () => {
-    it('puts the light in front of the model at the bottom of the ring, and to the right on the right', () => {
-        expect(ringPoint(0)[1]).toBeGreaterThan(0);
-        expect(ringPoint(90)[0]).toBeGreaterThan(0);
-        expect(ringPoint(-90)[0]).toBeLessThan(0);
+const start = (angle: number) => linesAt(angle).find(({ kind }) => kind === 'start');
+
+describe('light strip', () => {
+    it('has the start in the middle, and moves it to the right as the light turns', () => {
+        expect(start(0)!.x).toBeCloseTo(0);
+        expect(start(10)!.x).toBeGreaterThan(0);
+        expect(start(-10)!.x).toBeLessThan(0);
+        expect(start(180)).toBeUndefined(); // Round the back
     });
 
-    it('finds the angle back from a point on the ring, or on the way out from there', () => {
-        for (const side of [-170, -90, -38, 0, 45, 120, 180]) {
-            const [x, y] = ringPoint(side);
-            expect(ringSide(x, y)).toBeCloseTo(side);
-            expect(ringSide(1.4 * x, 1.4 * y)).toBeCloseTo(side);
+    it('has no ends: it looks the same after a whole turn, and is full everywhere', () => {
+        for (const angle of [0, 47, 179, 181, 300]) {
+            const lines = linesAt(angle), again = linesAt(angle - 360);
+            expect(again.map(({ kind }) => kind)).toEqual(lines.map(({ kind }) => kind));
+            again.forEach(({ x }, i) => expect(x).toBeCloseTo(lines[i].x));
+            expect(lines.length).toBeGreaterThanOrEqual(32);
         }
     });
 

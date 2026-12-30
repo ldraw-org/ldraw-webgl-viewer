@@ -77,7 +77,7 @@ Without a bundler, `<script type="module" src="standalone.js">` does the same; t
 | `mode` | `harlequin` or `bfc` |
 | `photo` `stud-logos` `origin` `colored-lines` `texture-fallback` | On when present |
 | `view-cube` | A cube in the top right corner: click a side to look from there, or drag it. The house on it resets the camera |
-| `light-dial` | In photo mode, a ring at the bottom with a sun on it: drag the sun to turn the light |
+| `light-dial` | In photo mode, a strip at the bottom: drag it sideways, as far as you like, to turn the light |
 | `no-origin-arrows` `no-origin-labels` | Leave out the arrowheads or the names of the axes that `origin` shows |
 | `main-color` | LDraw colour code for what has the main colour, 16 |
 | `background` | A CSS colour |

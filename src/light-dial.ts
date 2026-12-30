@@ -1,17 +1,17 @@
-import { anglesOf } from './view-cube';
-
-/** What the dial does with the viewer. */
+/** What the strip does with the viewer. */
 export interface LightAccess {
     /** ViewState.lightAngle, in degrees. */
     get(): number;
     set(angle: number): void;
-    /** Towards the camera. */
-    direction(): [number, number, number];
 }
 
 const TURN = 360;
-/** Half the size of the ring, in CSS pixels. Flat, like a circle on the ground around the model. */
-const WIDE = 50, FLAT = 15;
+/** CSS pixels per degree, so that the lines stay under the pointer. */
+const SCALE = 2;
+/** Of the whole strip, in CSS pixels. Narrower where the viewer is. */
+const WIDTH = 320;
+/** Degrees between the lines, and between the long ones. */
+const LINES = 5, LONG = 30;
 /** Degrees per press of an arrow key. */
 const STEP = 5;
 
@@ -21,76 +21,87 @@ export const normalized = (angle: number) => {
     return turned > TURN / 2 ? turned - TURN : turned;
 };
 
-/** Where the light is on the ring. `side` is how many degrees it is to the right of the camera. */
-export const ringPoint = (side: number): [number, number] => {
-    const angle = side * Math.PI / 180;
-    return [WIDE * Math.sin(angle), FLAT * Math.cos(angle)]; // The near side of the ring is lower on the screen
-};
-/** The other way round, from any point around the middle of the ring. */
-export const ringSide = (x: number, y: number): number => Math.atan2(x / WIDE, y / FLAT) * 180 / Math.PI;
+export interface Line {
+    /** From the middle, in CSS pixels. */
+    x: number;
+    kind: 'start' | 'long' | 'short';
+}
+
+/** The lines that show when the light is turned this far. */
+export function linesAt(angle: number): Line[] {
+    const lines: Line[] = [];
+    for (let line = 0; line < TURN; line += LINES) {
+        const x = normalized(line + angle) * SCALE;
+        if (Math.abs(x) <= WIDTH / 2) {
+            lines.push({ x, kind: line === 0 ? 'start' : line % LONG === 0 ? 'long' : 'short' });
+        }
+    }
+    return lines;
+}
 
 // In a shadow root, like the cube
 const STYLE = `
-:host { all: initial !important; position: absolute !important; bottom: 6px !important; left: 50% !important; width: 128px !important; height: 58px !important; margin-left: -64px !important; color-scheme: light !important; user-select: none !important; -webkit-user-select: none !important; }
+:host { all: initial !important; position: absolute !important; bottom: 12px !important; left: 0 !important; right: 0 !important; width: ${WIDTH}px !important; max-width: calc(100% - 24px) !important; height: 36px !important; margin: 0 auto !important; color-scheme: light !important; user-select: none !important; -webkit-user-select: none !important; }
 :host([hidden]) { display: none !important; }
-.dial { width: 128px; height: 58px; cursor: grab; touch-action: none; outline: none; border-radius: 12px; }
-.dial:active { cursor: grabbing; }
-.dial:focus-visible { outline: 2px solid #2563eb; outline-offset: -2px; }
-svg { display: block; overflow: visible; }
-.ring { fill: rgb(255 255 255 / .85); stroke: #6b7280; stroke-width: 1.5; }
-.ray { stroke: #6b7280; stroke-width: 1.5; stroke-dasharray: 2 3; }
-.brick { fill: #6b7280; }
-.sun { fill: #fbbf24; stroke: #b45309; stroke-width: 1.5; stroke-linecap: round; }
-.dial:hover .sun { fill: #f59e0b; }`;
-const RAYS = [0, 45, 90, 135, 180, 225, 270, 315].map((angle) => `<path d="M0-8.5V-11" transform="rotate(${angle})"/>`).join('');
-const PICTURE = `<svg viewBox="-64 -29 128 58" width="128" height="58" aria-hidden="true">
-<ellipse class="ring" rx="${WIDE}" ry="${FLAT}"/><line class="ray"/><ellipse class="brick" rx="5" ry="2.5"/>
-<g class="sun"><circle r="6"/>${RAYS}</g></svg>`;
+.strip { position: relative; box-sizing: border-box; height: 36px; border: 1px solid #d1d5db; border-radius: 18px; background: rgb(255 255 255 / .9); cursor: grab; touch-action: none; outline: none; }
+.strip::after { content: ''; position: absolute; inset: -5px 0; } /* Easier to hit with a finger */
+.strip:hover { border-color: #9ca3af; }
+.strip:active { cursor: grabbing; }
+.strip:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
+.window { height: 34px; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 28%, #000 72%, transparent); mask-image: linear-gradient(90deg, transparent, #000 28%, #000 72%, transparent); }
+svg { display: block; position: relative; left: 50%; margin-left: -${WIDTH / 2}px; }
+path { stroke-linecap: round; }
+.short { stroke: #9ca3af; }
+.long { stroke: #6b7280; }
+.start { stroke: #374151; stroke-width: 3; }
+.middle { position: absolute; left: 50%; top: 7px; width: 2px; height: 20px; margin-left: -1px; border-radius: 1px; background: #111827; }`;
+const PICTURE = `<div class="window"><svg viewBox="${-WIDTH / 2} 0 ${WIDTH} 34" width="${WIDTH}" height="34" aria-hidden="true"></svg></div><div class="middle"></div>`;
+/** Half the length of the lines. */
+const HALF = { start: 5, long: 6, short: 3 };
 
-/** A ring on the ground around the model with a sun on it, which shows where the light comes from: drag it to turn the light. */
+/** A strip of lines: drag it sideways, as far as you like, to turn the light around the model. */
 export class LightDial {
     private readonly host = document.createElement('div');
-    private readonly dial = document.createElement('div');
-    private readonly sun: SVGElement;
-    private readonly ray: SVGElement;
+    private readonly strip = document.createElement('div');
+    private readonly lines: SVGElement;
+    private last = 0;
 
-    /** @param start how many degrees the light is to the right of the front when its angle is 0 */
-    constructor(container: HTMLElement, private readonly start: number, private readonly light: LightAccess) {
+    constructor(container: HTMLElement, private readonly light: LightAccess) {
         const root = this.host.attachShadow({ mode: 'open' });
         const style = document.createElement('style');
         style.textContent = STYLE;
-        const { dial, host } = this;
-        dial.className = 'dial';
-        dial.title = 'Drag to turn the light around the model';
-        dial.tabIndex = 0;
-        dial.setAttribute('role', 'slider');
-        dial.setAttribute('aria-label', 'Direction of the light');
-        dial.setAttribute('aria-valuemin', '-180');
-        dial.setAttribute('aria-valuemax', '180');
-        dial.innerHTML = PICTURE;
-        this.sun = dial.querySelector('.sun')!;
-        this.ray = dial.querySelector('.ray')!;
-        root.append(style, dial);
+        const { strip, host } = this;
+        strip.className = 'strip';
+        strip.title = 'Drag to turn the light';
+        strip.tabIndex = 0;
+        strip.setAttribute('role', 'slider');
+        strip.setAttribute('aria-label', 'Direction of the light');
+        strip.setAttribute('aria-valuemin', '-180');
+        strip.setAttribute('aria-valuemax', '180');
+        strip.innerHTML = PICTURE;
+        this.lines = strip.querySelector('svg')!;
+        root.append(style, strip);
         host.className = 'ldraw-light-dial';
         host.hidden = true;
         container.append(host);
 
-        dial.addEventListener('pointerdown', (event) => {
-            if (event.button === 0) {
-                dial.setPointerCapture(event.pointerId);
-                this.follow(event);
+        strip.addEventListener('pointerdown', ({ button, pointerId, clientX }) => {
+            if (button === 0) {
+                strip.setPointerCapture(pointerId); // The drag goes on outside the strip
+                this.last = clientX;
             }
         });
-        dial.addEventListener('pointermove', (event) => {
-            if (dial.hasPointerCapture(event.pointerId)) {
-                this.follow(event);
+        strip.addEventListener('pointermove', ({ pointerId, clientX }) => {
+            if (strip.hasPointerCapture(pointerId) && clientX !== this.last) {
+                this.turn((clientX - this.last) / SCALE);
+                this.last = clientX;
             }
         });
-        dial.addEventListener('keydown', (event) => {
+        strip.addEventListener('keydown', (event) => {
             const by = { ArrowRight: STEP, ArrowUp: STEP, ArrowLeft: -STEP, ArrowDown: -STEP }[event.key];
             if (by || event.key === 'Home') {
                 event.preventDefault();
-                this.light.set(by ? normalized(this.light.get() + by) : 0);
+                this.turn(by ?? -this.light.get());
             }
         });
     }
@@ -99,34 +110,22 @@ export class LightDial {
         this.host.hidden = !visible;
     }
 
-    /** Put the sun where the light is, as the camera sees it. */
     draw(): void {
         if (this.host.hidden) {
             return;
         }
-        const angle = this.light.get(), [x, y] = ringPoint(angle + this.start - this.cameraSide());
-        const size = 0.92 + 0.12 * y / FLAT; // Farther away is smaller
-        this.sun.setAttribute('transform', `translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${size.toFixed(3)})`);
-        this.ray.setAttribute('x2', x.toFixed(2));
-        this.ray.setAttribute('y2', y.toFixed(2));
-        const value = Math.round(normalized(angle));
-        this.dial.setAttribute('aria-valuenow', `${value}`);
-        this.dial.setAttribute('aria-valuetext', `${value}°`);
+        const angle = this.light.get(), value = `${Math.round(normalized(angle))}`;
+        this.lines.innerHTML = linesAt(angle).map(({ x, kind }) =>
+            `<path class="${kind}" d="M${x.toFixed(1)} ${17 - HALF[kind]}V${17 + HALF[kind]}"/>`).join('');
+        this.strip.setAttribute('aria-valuenow', value);
+        this.strip.setAttribute('aria-valuetext', `${value}°`);
     }
 
     dispose(): void {
         this.host.remove();
     }
 
-    private cameraSide(): number {
-        return anglesOf(this.light.direction()).yaw * 180 / Math.PI;
-    }
-
-    private follow({ clientX, clientY }: PointerEvent): void {
-        const { left, top, width, height } = this.dial.getBoundingClientRect();
-        const x = clientX - left - width / 2, y = clientY - top - height / 2;
-        if (Math.hypot(x / WIDE, y / FLAT) > 0.2) { // In the middle, a pixel would turn it a lot
-            this.light.set(Math.round(normalized(ringSide(x, y) + this.cameraSide() - this.start)));
-        }
+    private turn(by: number): void {
+        this.light.set(normalized(this.light.get() + by));
     }
 }

@@ -46,7 +46,7 @@ export interface ViewState {
     coloredLines: boolean;
     /** A cube in the corner that turns the camera, with a button that resets it. */
     viewCube: boolean;
-    /** In photo mode, a ring at the bottom with a sun to drag, which changes lightAngle. */
+    /** In photo mode, a strip at the bottom to drag sideways, which changes lightAngle. */
     lightDial: boolean;
 }
 
@@ -304,10 +304,9 @@ export class LDrawViewer extends EventTarget {
                 home: () => this.homeCamera(),
                 turned: () => this.turned,
             });
-            this.dial = new LightDial(this.container, THREE.MathUtils.radToDeg(Math.atan2(SUN[0], SUN[2])), {
+            this.dial = new LightDial(this.container, {
                 get: () => this.view.lightAngle,
                 set: (lightAngle) => void this.update({ lightAngle }),
-                direction: () => this.getCamera().direction,
             });
         }
         this.resizeObserver = new ResizeObserver(() => {
