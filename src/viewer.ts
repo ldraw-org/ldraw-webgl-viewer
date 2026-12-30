@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildModel, modelBounds, STUD_LOGOS, type Batch, type Bounds, type PartCache } from './ldraw/build';
+import { buildModel, modelBounds, studLogoFiles, type Batch, type Bounds, type PartCache } from './ldraw/build';
 import { lookupColor, parseColors, type ColorTable } from './ldraw/colors';
 import { Library, type LibraryOptions } from './ldraw/library';
 import type { Mat, Vec3 } from './ldraw/matrix';
@@ -563,22 +563,21 @@ export class LDrawViewer extends EventTarget {
             return;
         }
         const current = ++this.builds;
-        const { mode, shuffle, studLogos, texmapFallback, origin } = this.view;
+        const { mode, photo, shuffle, studLogos, texmapFallback, origin } = this.view;
+        const roundStuds = studLogos && photo;
         const color = this.mainColor;
         if (studLogos) {
-            await Promise.all(Object.entries(STUD_LOGOS)
-                .filter(([plain]) => library.get(plain))
-                .map(([, logo]) => library.load(logo)));
+            await Promise.all(studLogoFiles(library, photo).map((name) => library.load(name)));
             if (current !== this.builds || this.disposed) {
                 return;
             }
         }
 
         const harlequin = mode === 'harlequin' ? shuffle : undefined;
-        const key = `${harlequin}|${texmapFallback}|${studLogos}|${color}`;
+        const key = `${harlequin}|${texmapFallback}|${studLogos}|${roundStuds}|${color}`;
         if (key !== this.batchKey) {
             this.batches = buildModel(library, this.main, {
-                color, harlequin, texmapFallback, studLogos, parts: this.flattened,
+                color, harlequin, texmapFallback, studLogos, roundStuds, parts: this.flattened,
                 isTransparent: (code) => lookupColor(this.colors, code).alpha < 255,
             });
             this.batchKey = key;

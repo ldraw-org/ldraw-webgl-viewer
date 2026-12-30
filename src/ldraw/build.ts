@@ -54,8 +54,10 @@ export interface BuildOptions {
     /** Give each line of a part, or each part of a model, a colour of its own. Another number gives other colours. */
     harlequin?: number;
     texmapFallback?: boolean;
-    /** Swap in the official stud primitives with a logo (must be loaded). */
+    /** Put a logo on the studs (see studLogoFiles). */
     studLogos?: boolean;
+    /** With a logo, also round the edge of the stud, as on real parts. */
+    roundStuds?: boolean;
     /** Which colours are transparent. None if left out. */
     isTransparent?: (code: number) => boolean;
     /** Flattened parts to reuse and add to. Belongs to one library. */
@@ -64,10 +66,28 @@ export interface BuildOptions {
 
 export type PartCache = Map<string, Geometry>;
 
-export const STUD_LOGOS: Record<string, string> = {
-    'stud.dat': 'stud-logo4.dat',
-    'stud2.dat': 'stud2-logo4.dat',
+/** The official studs with a raised logo all have a rounded edge. Without that, the logo goes on the plain stud. */
+const STUD_LOGOS: Record<string, { rounded: string; logo: Mat }> = {
+    'stud.dat': { rounded: 'stud-logo4.dat', logo: [0, -4, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1] },
+    'stud2.dat': { rounded: 'stud2-logo4.dat', logo: [0, 0, 0, 0.62, 0, 0, 0, 0.62, 0, 0, 0, 0.62] },
 };
+const LOGO_FILE = 'logo4.dat';
+
+/** The files that must be loaded to show logos on the studs in the library. */
+export function studLogoFiles(library: Library, rounded: boolean): string[] {
+    const used = Object.entries(STUD_LOGOS).filter(([plain]) => library.get(plain));
+    return rounded ? used.map(([, stud]) => stud.rounded) : used.length > 0 ? [LOGO_FILE] : [];
+}
+
+const withLogo = new WeakMap<LDrawFile, LDrawFile>();
+function addLogo(stud: LDrawFile, matrix: Mat): LDrawFile {
+    let file = withLogo.get(stud);
+    if (!file) {
+        const logo: Command = { type: 1, color: 16, matrix, file: LOGO_FILE, invert: false, clip: true };
+        withLogo.set(stud, file = { ...stud, commands: [...stud.commands, logo] });
+    }
+    return file;
+}
 
 export function resolveColor(code: number, parent: ColorRef): ColorRef {
     if (code === 16) {
@@ -218,8 +238,11 @@ function isShown(command: Command, options: BuildOptions): boolean {
 const isSeeThrough = ({ code, edge }: ColorRef, { isTransparent }: BuildOptions) => !edge && (isTransparent?.(code) ?? false);
 
 function findFile(library: Library, name: string, options: BuildOptions): LDrawFile | undefined {
-    const logo = options.studLogos ? STUD_LOGOS[normalizeName(name)] : undefined;
-    return (logo && library.get(logo)) || library.get(name);
+    const plain = library.get(name), stud = options.studLogos ? STUD_LOGOS[normalizeName(name)] : undefined;
+    if (!stud || !plain) {
+        return plain;
+    }
+    return options.roundStuds ? library.get(stud.rounded) ?? plain : addLogo(plain, stud.logo);
 }
 
 /** The letters alone, without the stud. */
@@ -238,7 +261,7 @@ export function buildModel(library: Library, main: string, options: BuildOptions
     const context: Context = { matrix: IDENTITY, color: MAIN_COLOR, cull: true, seeThrough: false, invert: false, fine: false, texmap: null };
     const batches = new Map<string, Batch>();
     const parts: PartCache = options.parts ?? new Map();
-    const variant = `${options.texmapFallback ?? false}|${options.studLogos ?? false}`;
+    const variant = `${options.texmapFallback ?? false}|${options.studLogos ?? false}|${options.roundStuds ?? false}`;
     const flatten = (name: string, file: LDrawFile, invert: boolean): Geometry => {
         const key = `${normalizeName(name)}|${invert}|${variant}`;
         let geometry = parts.get(key);

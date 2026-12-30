@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildModel, modelBounds, type BuildOptions } from '../src/ldraw/build';
+import { buildModel, modelBounds, studLogoFiles, type BuildOptions } from '../src/ldraw/build';
 import { payloadSource } from '../src/payload';
 import { Library } from '../src/ldraw/library';
 
@@ -118,6 +118,25 @@ describe('buildModel', () => {
         });
         expect(geometry.edges.map(({ fine, positions }) => [fine, positions.length / 6])).toEqual([[false, 1], [true, 2]]);
         expect(geometry.faces.map(({ fine, positions }) => [fine, positions.length / 9])).toEqual([[false, 1], [true, 2]]);
+    });
+
+    it('puts a logo on the studs, and rounds them only when asked', async () => {
+        const at = '0 0 0 1 0 0 0 1 0 0 0 1';
+        const files = {
+            'a.dat': `1 16 ${at} stud.dat`,
+            'stud.dat': TRIANGLE,
+            'logo4.dat': '3 16 0 0 0 0 0 2 2 0 0',
+            'stud-logo4.dat': `4 16 0 0 0 1 0 0 1 0 1 0 0 1\n1 16 0 -3.8 0 1 0 0 0 1 0 0 0 1 logo4.dat`,
+        };
+        const library = await load('a.dat', files);
+        expect(studLogoFiles(library, false)).toEqual(['logo4.dat']);
+        expect(studLogoFiles(library, true)).toEqual(['stud-logo4.dat']);
+        await Promise.all(['logo4.dat', 'stud-logo4.dat'].map((name) => library.load(name)));
+        const shape = (options: BuildOptions) => buildModel(library, 'a.dat', options)[0].geometry.faces
+            .map(({ fine, positions }) => [fine, positions.length / 9, positions[1]]);
+        expect(shape({})).toEqual([[false, 1, 0]]);
+        expect(shape({ studLogos: true })).toEqual([[false, 1, 0], [true, 1, -4]]);
+        expect(shape({ studLogos: true, roundStuds: true })).toEqual([[false, 2, 0], [true, 1, -3.8]]);
     });
 
     it('measures the model', async () => {
